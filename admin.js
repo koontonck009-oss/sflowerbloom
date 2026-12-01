@@ -1373,7 +1373,6 @@ function comboSubText(v){
   if(!v) return 'ปิดขาย — ลูกค้าเลือกแบบนี้ไม่ได้';
   const parts = [];
   if(!(num(v.price) > 0)) parts.push('ยังไม่ใส่ราคา');
-  if(v.ready) parts.push('พร้อมส่ง');
   const extra = (v.images || []).filter(x => String(x || '').trim()).length;
   if(extra) parts.push(`รูปเพิ่มเติม ${extra} รูป`);
   return parts.join(' · ');
@@ -1384,6 +1383,14 @@ function refreshComboSub(el){
   const v = variantFor(comboList(draft.options)[+row.dataset.ci]);
   const sub = row.querySelector('.vrow-sub');
   if(sub){ sub.textContent = comboSubText(v); sub.classList.toggle('is-warn', !!v && !(num(v.price) > 0)); }
+}
+
+// ปุ่มที่ใช้บ่อย วางที่แถวหลักเลย ไม่ต้องกางแถว: ติ๊กพร้อมส่ง · ใส่รูปจากเครื่อง · เลือกจากคลังรูป
+function comboMainExtrasHtml(ci, v){
+  if(!v) return '';
+  const vi = draft.variants.indexOf(v);
+  return `<label class="vrow-ready" title="ทำไว้แล้ว พร้อมส่ง"><input type="checkbox" data-combo-ready="${ci}"${v.ready ? ' checked' : ''}><span>พร้อมส่ง</span></label>`
+    + (vi >= 0 ? `<span class="pd-rowdrop vrow-imgzone" data-pd-row="variants.${vi}" tabindex="0" role="button" title="ลากรูปมาวางที่นี่ หรือคลิกเพื่อเลือกรูปจากเครื่อง"><span class="vrow-imgpick">📷 จากเครื่อง</span>${sbOn() ? '<button type="button" class="vrow-imglib" data-lib="row" title="เลือกจากคลังรูป">🖼 คลังรูป</button>' : ''}</span>` : '');
 }
 
 function comboDetailHtml(c, ci, v){
@@ -1402,10 +1409,6 @@ function comboDetailHtml(c, ci, v){
         </div>`).join('');
   return `
     <div class="vrow-detail">
-      <label class="check vd-ready">
-        <input type="checkbox" data-combo-ready="${ci}"${v.ready ? ' checked' : ''}>
-        <span>ทำไว้แล้ว พร้อมส่ง</span>
-      </label>
       <div class="vd-field">
         <span class="vd-label">รูปของแบบนี้ (รูปแรกคือรูปหลัก ลูกค้าเห็นรูปที่เหลือต่อจากนั้น)</span>
         ${all.length ? `<div class="pd-grid">${tiles}</div>` : ''}
@@ -1433,6 +1436,7 @@ function comboRowHtml(c, ci){
           <b>${c.map(esc).join(' · ')}</b>
           <span class="vrow-sub${v && !(num(v.price) > 0) ? ' is-warn' : ''}">${esc(comboSubText(v))}</span>
         </div>
+        <div class="vrow-extras">${comboMainExtrasHtml(ci, v)}</div>
         <input type="number" class="vrow-price" min="0" step="1" data-combo-price="${ci}" value="${v ? (num(v.price) || '') : ''}" placeholder="${v ? 'ราคา' : 'ไม่ขาย'}" aria-label="ราคา ${esc(c.join(' '))}">
         <label class="vsw" title="เปิด/ปิดขายแบบนี้">
           <input type="checkbox" data-act="toggle-combo" data-ci="${ci}"${v ? ' checked' : ''} aria-label="เปิดขาย ${esc(c.join(' '))}">
@@ -1601,6 +1605,10 @@ function renderPricePanel(){
       <div class="group">
         <div class="group-head"><h3>ราคา รูป และสถานะของแต่ละค่า</h3></div>
         <p class="group-note">เปิดสวิตช์ “เปิดขาย” เฉพาะแบบที่ทำขายจริง แบบที่ปิดไว้ลูกค้าจะกดเลือกในหน้าร้านไม่ได้ กดที่แถวเพื่อแก้รูป พร้อมส่ง ขนาด โทนสี และโอกาสพิเศษ — เปิดขายอยู่ <span id="comboCount">${sellable}</span> จาก ${combos.length} แบบ</p>
+        <div class="vbulk">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="ready-all">✓ ติ๊กพร้อมส่งทุกแถว</button>
+          <span class="vbulk-price"><input type="number" min="0" step="1" id="bulkPrice" placeholder="ราคา" aria-label="ราคาที่จะใส่ทุกแถว"><button type="button" class="btn btn-ghost btn-sm" data-act="price-all">ตั้งราคาเท่ากันทุกแถว</button></span>
+        </div>
         <div class="vlist">
           ${combos.map((c, ci) => comboRowHtml(c, ci)).join('')}
         </div>
@@ -1791,6 +1799,7 @@ function onDraftInput(e){
       row.querySelector('.vsw-txt').textContent = 'เปิดขาย';
       const chev = row.querySelector('.vrow-chev'); if(chev) chev.disabled = false;
       el.placeholder = 'ราคา';
+      const ex = row.querySelector('.vrow-extras'); if(ex) ex.innerHTML = comboMainExtrasHtml(ci, nv);
       if(!row.querySelector('.vrow-detail')) row.insertAdjacentHTML('beforeend', comboDetailHtml(combo, ci, nv));
       const counter = $('comboCount'); if(counter) counter.textContent = draft.variants.length;
       refreshComboSub(el);
@@ -1814,6 +1823,31 @@ function onDraftInput(e){
   }
 }
 
+/* ───────────────── ปุ่มทำทุกแถวทีเดียว (ตัวแปร) ───────────────── */
+function bulkReady(){
+  const vs = (draft && draft.variants) || [];
+  if(!vs.length){ toast('ยังไม่มีแบบที่เปิดขาย', true); return; }
+  const allOn = vs.every(v => v.ready);
+  vs.forEach(v => { v.ready = !allOn; });
+  renderPricePanel();
+  toast(allOn ? 'เอาพร้อมส่งออกจากทุกแถวแล้ว' : 'ติ๊กพร้อมส่งทุกแถวแล้ว');
+}
+async function bulkPrice(){
+  const inp = $('bulkPrice');
+  const p = num(inp && inp.value);
+  if(!(p > 0)){ toast('ใส่ราคาในช่องก่อน แล้วกดอีกครั้ง', true); if(inp) inp.focus(); return; }
+  const vs = (draft && draft.variants) || [];
+  if(!vs.length){ toast('ยังไม่มีแบบที่เปิดขาย', true); return; }
+  const diff = vs.filter(v => num(v.price) > 0 && num(v.price) !== p).length;
+  if(diff){
+    const ok = await askConfirm('ตั้งราคาเท่ากันทุกแถว', `${diff} แถวมีราคาอยู่แล้ว จะถูกเปลี่ยนเป็น ${p} บาท ทำต่อไหม`, 'เปลี่ยนราคา');
+    if(!ok) return;
+  }
+  vs.forEach(v => { v.price = p; });
+  renderPricePanel();
+  toast(`ตั้งราคา ${p} บาท ให้ ${vs.length} แถวแล้ว`);
+}
+
 /* ───────────────── ปุ่มต่างๆ ในตัวแก้ไข ───────────────── */
 
 function onDraftClick(e){
@@ -1835,6 +1869,14 @@ function onDraftClick(e){
 
     case 'clear-vars':
       clearVariables();
+      return;
+
+    case 'ready-all':
+      bulkReady();
+      return;
+
+    case 'price-all':
+      bulkPrice();
       return;
 
     case 'vimg-main': case 'vimg-left': case 'vimg-right': case 'vimg-rm':
@@ -2572,6 +2614,8 @@ async function saveDraft(){
       await persistReviewTags(next);
     }
     closeEditor();
+    // รูปที่เอาออกจากสินค้านี้ → ส่งกลับคลังรูปให้เอง (ทำเบื้องหลัง ไม่ต้องรอ)
+    if(sbOn()) sbSweepUnused([pdSlug(oldId), pdSlug(cleaned.id)]).then(sbSweepToast).catch(() => {});
   }
 }
 
@@ -3560,12 +3604,11 @@ function libOpen(ctx){
   libStyle();
   const old = document.getElementById('libScrim'); if(old) old.remove();
   let sz = 'm'; try{ sz = localStorage.getItem('sfb-lib-size') || 'm'; }catch(e){}
-  lib = { items: [], sel: [], ctx: ctx || null, tab: 'grid', busy: false, loading: true, last: -1, orphan: null, osel: new Set(), size: ['s', 'm', 'l'].includes(sz) ? sz : 'm', zoom: null, review: false };
+  lib = { items: [], sel: [], ctx: ctx || null, tab: 'grid', busy: false, loading: true, last: -1, size: ['s', 'm', 'l'].includes(sz) ? sz : 'm', zoom: null, review: false };
   const sc = document.createElement('div');
   sc.className = 'lib-scrim'; sc.id = 'libScrim';
   sc.innerHTML = `<div class="lib-box">
     <div class="lib-head"><b id="libTitle"></b>
-      <div class="lib-tabs"><button type="button" data-lib-tab="grid">คลังรูป</button><button type="button" data-lib-tab="orphan">ไฟล์ที่ไม่ได้ใช้</button></div>
       <button type="button" class="btn btn-ghost btn-sm" data-lib-act="close">ปิด</button></div>
     <div class="lib-body" id="libBody"></div>
     <div class="lib-foot" id="libFoot"></div>
@@ -3579,6 +3622,7 @@ function libOpen(ctx){
   sc.querySelector('#libFile').addEventListener('change', e => { const f = Array.from(e.target.files); e.target.value = ''; libUploadFiles(f); });
   libRender();
   libReload();
+  libSweepInBackground();
 }
 async function libReload(){
   if(!lib) return;
@@ -3601,9 +3645,7 @@ function libRender(){
   if(!lib) return;
   const sc = document.getElementById('libScrim'); if(!sc) return;
   sc.querySelector('#libTitle').textContent = lib.ctx ? ('เลือกรูปเข้า: ' + lib.ctx.label) : 'คลังรูป';
-  sc.querySelectorAll('[data-lib-tab]').forEach(b => b.classList.toggle('is-on', b.dataset.libTab === lib.tab));
   const body = sc.querySelector('#libBody');
-  if(lib.tab === 'orphan'){ body.innerHTML = libOrphanHtml(); libFoot(); libRefreshOrphan(); return; }
   const grid = lib.items.map((it, k) => `<div class="lib-it" data-p="${esc(it.path)}"><img loading="lazy" decoding="async" alt="" src="${esc(sbPublicUrl(it.path))}"><span class="ck"></span><button type="button" class="zm" data-zm="${k}" title="ขยายดูรูปใหญ่">🔍</button><span class="sz">${Math.max(1, Math.round(it.size / 1024))} KB</span></div>`).join('');
   body.innerHTML = `<div class="lib-drop" id="libDrop" tabindex="0" role="button"><b>ลากรูปมาวางที่นี่</b> หรือคลิกเพื่อเลือกรูป<small>ลากได้ทีละหลายรูป · ระบบย่อรูปให้เอง · รูปจากไอโฟนต้องเป็นไฟล์ JPG · อย่าปิดหน้านี้จนกว่าจะอัปโหลดเสร็จ</small></div>
     <p class="lib-note" id="libStatus">${lib.loading ? 'กำลังโหลดรายการรูป …' : ''}</p>
@@ -3616,7 +3658,6 @@ function libRender(){
 }
 function libFoot(){
   const f = document.getElementById('libFoot'); if(!f || !lib) return;
-  if(lib.tab === 'orphan'){ f.innerHTML = '<span class="lib-note grow">ตรวจจากข้อมูลที่โหลดในหลังบ้านตอนนี้ — กดบันทึกสินค้าให้เรียบร้อยก่อนตรวจ</span>'; return; }
   const n = lib.sel.length, dis = (lib.busy || !n) ? ' disabled' : '';
   f.innerHTML = `<span class="lib-note grow">ในคลัง ${lib.items.length} รูป · เลือกอยู่ ${n} รูป</span>
     ${lib.ctx && lib.ctx.single ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-lib-act="all"${lib.busy ? ' disabled' : ''}>เลือกทั้งหมด</button>`}
@@ -3648,8 +3689,6 @@ function libToggle(path, shift){
 }
 function libOnClick(e){
   if(!lib) return;
-  const tab = e.target.closest('[data-lib-tab]');
-  if(tab){ if(!lib.busy){ lib.tab = tab.dataset.libTab; lib.zoom = null; libZoomRender(); libRender(); } return; }
   const a = e.target.closest('[data-lib-act]');
   if(a){
     const act = a.dataset.libAct;
@@ -3660,12 +3699,7 @@ function libOnClick(e){
     else if(act === 'pick') libReviewOpen();
     else if(act === 'pick-go') libPickSelected();
     else if(act === 'rvback'){ lib.review = false; libReviewRender(); }
-    else if(act === 'size'){ lib.size = a.dataset.v; try{ localStorage.setItem('sfb-lib-size', lib.size); }catch(err){} if(lib.tab === 'orphan') libRender(); else { const g = document.getElementById('libGrid'); if(g) g.style.gridTemplateColumns = `repeat(auto-fill,minmax(${libGridPx()}px,1fr))`; document.querySelectorAll('.lib-sizes button').forEach(b => b.classList.toggle('is-on', b.dataset.v === lib.size)); } }
-    else if(act === 'orphan') libRunOrphan();
-    else if(act === 'orphan-del') libDeleteOrphans();
-    else if(act === 'orestore') libRestoreOrphans();
-    else if(act === 'oall'){ lib.osel = new Set(lib.orphan.items.map(x => x.path)); libRefreshOrphan(); }
-    else if(act === 'onone'){ lib.osel = new Set(); libRefreshOrphan(); }
+    else if(act === 'size'){ lib.size = a.dataset.v; try{ localStorage.setItem('sfb-lib-size', lib.size); }catch(err){} const g = document.getElementById('libGrid'); if(g) g.style.gridTemplateColumns = `repeat(auto-fill,minmax(${libGridPx()}px,1fr))`; document.querySelectorAll('.lib-sizes button').forEach(b => b.classList.toggle('is-on', b.dataset.v === lib.size)); }
     else if(act === 'zprev') libZoomStep(-1);
     else if(act === 'znext') libZoomStep(1);
     else if(act === 'ztoggle') libZoomToggleCur();
@@ -3678,10 +3712,6 @@ function libOnClick(e){
   if(rrm){ lib.sel.splice(+rrm.dataset.rvRm, 1); if(!lib.sel.length) lib.review = false; libReviewRender(); libRefreshSel(); return; }
   const zm = e.target.closest('[data-zm]');
   if(zm){ lib.zoom = { src: 'grid', i: +zm.dataset.zm }; libZoomRender(); return; }
-  const zo = e.target.closest('[data-zo]');
-  if(zo){ lib.zoom = { src: 'orphan', i: +zo.dataset.zo }; libZoomRender(); return; }
-  const th = e.target.closest('.lib-th');
-  if(th && !lib.busy){ const pth = th.dataset.o; if(lib.osel.has(pth)) lib.osel.delete(pth); else lib.osel.add(pth); libRefreshOrphan(); return; }
   const it = e.target.closest('.lib-it');
   if(it && !lib.busy) libToggle(it.dataset.p, e.shiftKey);
 }
@@ -3775,8 +3805,8 @@ async function libPickSelected(){
   }
 }
 /* ── ดูรูปขยาย (เลื่อนด้วย ← →) และขั้นตรวจรูปที่เลือกก่อนใส่เข้าสินค้า ── */
-function libZoomList(){ return lib.zoom.src === 'orphan' ? (lib.orphan && lib.orphan.items ? lib.orphan.items : []).map(x => x.path) : lib.items.map(x => x.path); }
-function libZoomIsSel(pth){ return lib.zoom.src === 'orphan' ? lib.osel.has(pth) : lib.sel.includes(pth); }
+function libZoomList(){ return lib.items.map(x => x.path); }
+function libZoomIsSel(pth){ return lib.sel.includes(pth); }
 function libZoomRender(){
   const box = document.querySelector('#libScrim .lib-box'); if(!box) return;
   let ov = document.getElementById('libZoom');
@@ -3784,7 +3814,7 @@ function libZoomRender(){
   const list = libZoomList(), i = lib.zoom.i, pth = list[i];
   if(!pth){ lib.zoom = null; if(ov) ov.remove(); return; }
   if(!ov){ ov = document.createElement('div'); ov.className = 'lib-ov'; ov.id = 'libZoom'; box.appendChild(ov); }
-  const sel = libZoomIsSel(pth), order = lib.zoom.src === 'orphan' ? 0 : lib.sel.indexOf(pth) + 1;
+  const sel = libZoomIsSel(pth), order = lib.sel.indexOf(pth) + 1;
   ov.innerHTML = `<button type="button" class="nav" style="left:10px" data-lib-act="zprev" title="รูปก่อนหน้า (←)">‹</button><button type="button" class="nav" style="right:10px" data-lib-act="znext" title="รูปถัดไป (→)">›</button>
     <img alt="" src="${esc(sbPublicUrl(pth))}">
     <div class="bar"><span>รูปที่ ${i + 1} / ${list.length}</span>
@@ -3800,8 +3830,7 @@ function libZoomStep(d){
 function libZoomToggleCur(){
   if(!lib || !lib.zoom || lib.busy) return;
   const pth = libZoomList()[lib.zoom.i]; if(!pth) return;
-  if(lib.zoom.src === 'orphan'){ if(lib.osel.has(pth)) lib.osel.delete(pth); else lib.osel.add(pth); libRefreshOrphan(); }
-  else libToggle(pth, false);
+  libToggle(pth, false);
   libZoomRender();
 }
 function libReviewOpen(){
@@ -3817,7 +3846,7 @@ function libReviewRender(){
   ov.innerHTML = `<div class="lib-head"><b>ตรวจรูปที่เลือกก่อนใส่เข้า: ${esc(lib.ctx.label)}</b></div>
     <div class="rv-body"><p class="lib-note" style="margin-top:0">${lib.ctx.single ? 'รูปนี้จะใช้เป็นรูปของเสริม · ถ้าผิด กด ✕ แล้วกลับไปเลือกใหม่' : 'ลำดับที่ 1 เป็นรูปหลักถ้าสินค้ายังไม่มีรูปหลัก · ปุ่ม ← → เลื่อนลำดับ · ปุ่ม ✕ เอารูปที่เลือกผิดออกจากชุดนี้'}</p>
     <div class="rv-grid">${lib.sel.map((pth, k) => `<div class="rv-it"><img alt="" src="${esc(sbPublicUrl(pth))}"><span class="no">${k + 1}</span><div class="acts"><span><button type="button" data-rv-mv="${k}" data-d="-1"${k === 0 ? ' disabled' : ''}>←</button> <button type="button" data-rv-mv="${k}" data-d="1"${k === n - 1 ? ' disabled' : ''}>→</button></span><button type="button" data-rv-rm="${k}">✕ เอาออก</button></div></div>`).join('')}</div></div>
-    <div class="lib-foot"><span class="lib-note grow">${n} รูป · รูปจะย้ายออกจากคลังไปอยู่ในสินค้านี้ (ถ้าเลือกผิด กู้กลับได้ที่แท็บ “ไฟล์ที่ไม่ได้ใช้”)</span>
+    <div class="lib-foot"><span class="lib-note grow">${n} รูป · รูปจะย้ายออกจากคลังไปอยู่ในสินค้านี้ (ถ้าภายหลังเอารูปออกจากสินค้าแล้วบันทึก รูปจะกลับมาอยู่ในคลังเอง)</span>
       <button type="button" class="btn btn-ghost" data-lib-act="rvback">กลับไปเลือกต่อ</button>
       <button type="button" class="btn btn-primary" data-lib-act="pick-go"${n ? '' : ' disabled'}>ยืนยัน ใส่ ${n} รูป</button></div>`;
 }
@@ -3831,125 +3860,87 @@ document.addEventListener('keydown', e => {
     else if((e.key === 'Enter' || e.key === ' ') && !onBtn){ libZoomToggleCur(); e.preventDefault(); }
   }else if(lib.review && e.key === 'Escape'){ lib.review = false; libReviewRender(); e.preventDefault(); e.stopPropagation(); }
 }, true);
-/* ── แท็บไฟล์ที่ไม่ได้ใช้: หาไฟล์ใน products/ ที่ไม่มีสินค้าใดอ้างถึงแล้ว (เช่น รูปที่กด ✕ เอาออกจากสินค้า) แล้วลบออกจาก Supabase ── */
-function libOrphanHtml(){
-  const o = lib.orphan;
-  let res = '';
-  if(o === 'busy') res = '<p class="lib-note">กำลังตรวจ … (ไล่ดูทุกโฟลเดอร์สินค้า ใช้เวลาสักครู่)</p>';
-  else if(o){
-    if(!o.items.length) res = `<p class="lib-ok"><b>✓ ไม่มีไฟล์ค้าง</b> — ไฟล์ทั้ง ${o.total} ไฟล์ในโฟลเดอร์สินค้ามีสินค้าใช้อยู่ทั้งหมด</p>`;
-    else{
-      const kb = Math.round(o.items.reduce((t, x) => t + x.size, 0) / 1024);
-      res = `<p><b>พบไฟล์ที่ไม่มีสินค้าใดใช้ ${o.items.length} ไฟล์</b> (จากทั้งหมด ${o.total} ไฟล์ · รวมประมาณ ${kb.toLocaleString('en-US')} KB)<br><span class="lib-note">คลิกรูปเพื่อเลือก · กด 🔍 เพื่อขยายดู · ขนาดรูป${libSizesHtml()}<br><b>เลือกผิดมา?</b> เลือกรูปนั้นแล้วกด “ส่งกลับคลังรูป” จะกลับไปอยู่ในคลังให้เลือกใหม่ได้ · ที่ไม่ต้องการแล้วค่อยกด “ลบที่เลือก”</span></p>
-      <div class="lib-grid" id="libOGrid" style="grid-template-columns:repeat(auto-fill,minmax(${libGridPx()}px,1fr))">${o.items.map((it, k) => `<div class="lib-th" data-o="${esc(it.path)}" title="${esc(it.path)}"><img loading="lazy" decoding="async" alt="" src="${esc(sbPublicUrl(it.path))}"><span class="ck"></span><button type="button" class="zm" data-zo="${k}" title="ขยายดูรูปใหญ่">🔍</button><span class="sz">${Math.max(1, Math.round(it.size / 1024))} KB</span></div>`).join('')}</div>
-      <div id="libOBtns" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"></div>`;
-    }
+/* ── รูปที่ไม่ได้ใช้ → ส่งกลับคลังรูปให้เอง ──
+   รูปที่ถูกเอาออกจากสินค้า (กด ✕ แล้วบันทึก) จะเหลือค้างในโฟลเดอร์ products/<รหัส>/ ระบบจะย้ายกลับ library/ ให้เองสองจังหวะ:
+   1) หลังกดบันทึกสินค้าสำเร็จ (เฉพาะโฟลเดอร์ของสินค้านั้น)  2) ตอนเปิดคลังรูป (ไล่ทุกโฟลเดอร์สินค้า เก็บตกไฟล์ที่ย้ายไม่สำเร็จ)
+   นับว่า "ใช้อยู่" จาก: สินค้าในหน้านี้ + หน้าแก้ไขที่เปิดอยู่ + การตั้งค่าหน้าร้าน + ข้อมูลที่บันทึกไว้จริงบนเซิร์ฟเวอร์
+   อ่านข้อมูลบนเซิร์ฟเวอร์ไม่ได้ = ไม่ย้ายอะไรเลย · ไม่แตะโฟลเดอร์ addons/ */
+let sbSweepBusy = false;
+async function sbUsedPaths(){
+  const used = new Set();
+  const mark = t => { const pth = sbPathOf(t); if(pth) used.add(pth); };
+  const walk = (o, cb) => { if(typeof o === 'string') cb(o.trim()); else if(Array.isArray(o)) o.forEach(x => walk(x, cb)); else if(o && typeof o === 'object') Object.keys(o).forEach(k => walk(o[k], cb)); };
+  catalog.forEach(pr => walk(pr, mark));
+  if(draft) walk(draft, mark);
+  if(typeof im !== 'undefined' && im) walk(im, mark);
+  try{ if(siteCfgSaved) walk(siteCfgSaved, mark); if(site && site.cfg) walk(site.cfg, mark); }catch(e){}
+  const snap = await dataGetDoc('catalog');
+  if(snap.exists()){
+    const data = snap.data() || {};
+    Object.keys(data).forEach(k => {
+      const v = data[k];
+      if(typeof v === 'string'){
+        const t = v.trim();
+        if(t[0] === '{' || t[0] === '['){ let o; try{ o = JSON.parse(t); }catch(e){ throw new Error('อ่านข้อมูลที่บันทึกไว้ไม่ได้'); } walk(o, mark); }
+        else mark(t);
+      }else walk(v, mark);
+    });
   }
-  return `<div class="lib-chk"><p class="lib-note">ปุ่ม ✕ ในหน้าแก้ไขสินค้าแค่เอารูปออกจากสินค้า ไฟล์ยังค้างอยู่ใน Supabase — แท็บนี้หาไฟล์เหล่านั้นให้ ระบบนับว่า “ใช้อยู่” จากสินค้า (รวมสีและไซซ์ของเสริม) ที่โหลดในหลังบ้าน หน้าแก้ไขที่เปิดค้างอยู่ และการตั้งค่าหน้าร้าน<br><b>วิธีใช้: กด ✕ เอารูปออก → กดบันทึกสินค้า → มาที่แท็บนี้กดตรวจ → ส่งกลับคลัง หรือลบ</b></p>
-  <div style="margin:10px 0"><button type="button" class="btn btn-primary" data-lib-act="orphan"${o === 'busy' ? ' disabled' : ''}>ตรวจไฟล์ที่ไม่ได้ใช้</button></div>${res}</div>`;
+  return used;
 }
-function libRefreshOrphan(){
-  if(!lib || lib.tab !== 'orphan') return;
-  const o = lib.orphan;
-  if(!o || o === 'busy') return;
-  document.querySelectorAll('#libOGrid .lib-th').forEach(el => {
-    const on = lib.osel.has(el.dataset.o);
-    el.classList.toggle('is-sel', on);
-    el.querySelector('.ck').textContent = on ? '✓' : '';
-  });
-  const b = document.getElementById('libOBtns'); if(!b) return;
-  const n = lib.osel.size, dis = (lib.busy || !n) ? ' disabled' : '';
-  b.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-lib-act="oall"${lib.busy ? ' disabled' : ''}>เลือกทั้งหมด</button>
-    <button type="button" class="btn btn-ghost btn-sm" data-lib-act="onone"${dis}>ล้างที่เลือก</button>
-    <button type="button" class="btn btn-primary" data-lib-act="orestore"${dis}>↩ ส่งกลับคลังรูป (${n})</button>
-    <button type="button" class="btn btn-danger" data-lib-act="orphan-del"${dis}>ลบที่เลือก (${n})</button>`;
-}
-async function libRunOrphan(){
-  if(!lib || lib.busy || lib.orphan === 'busy') return;
-  if(!catalog.length){ toast('ยังไม่ได้โหลดข้อมูลสินค้า รอสักครู่แล้วลองใหม่', true); return; }
-  lib.orphan = 'busy'; libRender();
+// slugs = รายชื่อโฟลเดอร์สินค้าที่จะตรวจ · null = ทุกโฟลเดอร์ · คืน { moved, fails, firstFail }
+async function sbSweepUnused(slugs){
+  const none = { moved: 0, fails: 0 };
+  if(!sbOn() || sbSweepBusy) return none;
+  sbSweepBusy = true;
   try{
     await sbEnsureSession();
-    const used = new Set();
-    const mark = t => { const pth = sbPathOf(t); if(pth) used.add(pth); };
-    const walk = (o, cb) => { if(typeof o === 'string') cb(o.trim()); else if(Array.isArray(o)) o.forEach(x => walk(x, cb)); else if(o && typeof o === 'object') Object.keys(o).forEach(k => walk(o[k], cb)); };
-    catalog.forEach(pr => walk(pr, mark));
-    if(draft) walk(draft, mark);
-    if(typeof im !== 'undefined' && im) walk(im, mark);
-    try{ if(siteCfgSaved) walk(siteCfgSaved, mark); if(site && site.cfg) walk(site.cfg, mark); }catch(e){}
-    const slugs = (await sbListRaw('products')).filter(o => !o.id).map(o => o.name);
+    if(!catalog.length) return none;
+    const used = await sbUsedPaths();
+    const names = slugs ? [...new Set(slugs.filter(Boolean))] : (await sbListRaw('products')).filter(o => !o.id).map(o => o.name);
     const files = [];
     let i = 0;
-    const worker = async () => {
-      while(i < slugs.length){
-        const sl = slugs[i++];
-        (await sbListRaw('products/' + sl)).forEach(o => { if(o.id) files.push({ path: 'products/' + sl + '/' + o.name, size: (o.metadata && o.metadata.size) || 0 }); });
+    const lister = async () => { while(i < names.length){ const sl = names[i++]; (await sbListRaw('products/' + sl)).forEach(o => { if(o.id) files.push('products/' + sl + '/' + o.name); }); } };
+    await Promise.all([lister(), lister(), lister(), lister()]);
+    if(files.length && !used.size) return none; // ไม่เจอรูปที่สินค้าใช้เลย = ข้อมูลน่าจะยังโหลดไม่ครบ ไม่ย้ายอะไร
+    const orphans = files.filter(f => !used.has(f));
+    if(!orphans.length) return none;
+    const tag = Date.now().toString(36), moved = [], fails = [];
+    let k = 0;
+    const mover = async () => {
+      while(k < orphans.length){
+        const n = k++, src = orphans[n], ext = String(src).split('.').pop();
+        const dst = `${LIB_DIR}/lib-r${tag}-${String(n).padStart(4, '0')}.${ext}`;
+        try{ await sbMoveCopy(src, dst, false); moved.push([src, dst]); }catch(e){ fails.push(sbErrText(e)); }
       }
     };
-    await Promise.all([worker(), worker(), worker(), worker()]);
-    (await sbListRaw('addons')).forEach(o => { if(o.id) files.push({ path: 'addons/' + o.name, size: (o.metadata && o.metadata.size) || 0 }); });
-    if(files.length && !used.size){
-      toast('ไม่พบสินค้าที่ใช้รูปจาก Supabase เลย — ยกเลิกการตรวจเพื่อความปลอดภัย (เช็กว่าบันทึกสินค้าแล้ว)', true);
-      if(lib){ lib.orphan = null; libRender(); }
-      return;
-    }
-    if(!lib) return;
-    lib.orphan = { items: files.filter(f => !used.has(f.path)), total: files.length };
-    lib.osel = new Set();
-  }catch(e){ toast(sbErrText(e), true); if(lib) lib.orphan = null; }
-  if(lib) libRender();
-}
-async function libDeleteOrphans(){
-  const o = lib && lib.orphan;
-  if(!lib || lib.busy || !o || o === 'busy' || !lib.osel.size) return;
-  const keys = [...lib.osel].filter(k => o.items.some(x => x.path === k));
-  if(!keys.length) return;
-  if(!confirm(`ลบ ${keys.length} ไฟล์ที่เลือกออกจาก Supabase ถาวร (กู้คืนไม่ได้) ใช่ไหม?`)) return;
-  lib.busy = true; libRefreshOrphan();
-  try{
-    for(let i = 0; i < keys.length; i += 50) await sbRemove(keys.slice(i, i + 50));
-    // ล้างความจำรูปซ้ำ ไม่งั้นการอัปรูปเดิมอีกครั้งจะไปใช้ลิงก์ที่ถูกลบไปแล้ว
-    const urls = new Set(keys.map(sbPublicUrl));
-    for(const name of ['pdHashMapSb', 'libShaUrl']){
-      const m = (await rvKvGet(name)) || {};
-      Object.keys(m).forEach(h => { if(urls.has(m[h])) delete m[h]; });
-      await rvKvSet(name, m);
-    }
-    toast(`ลบไฟล์ที่เลือก ${keys.length} ไฟล์แล้ว`);
-    if(lib){ lib.orphan = { items: o.items.filter(x => !keys.includes(x.path)), total: Math.max(0, o.total - keys.length) }; lib.osel = new Set(); }
-  }catch(e){ toast('ลบไม่สำเร็จ: ' + sbErrText(e), true); }
-  if(lib){ lib.busy = false; libRender(); }
-}
-// ส่งไฟล์ที่ไม่ได้ใช้กลับเข้าคลัง (ย้าย products/<รหัส>/… → library/…) ใช้กู้รูปที่เลือกผิด
-async function libRestoreOrphans(){
-  const o = lib && lib.orphan;
-  if(!lib || lib.busy || !o || o === 'busy' || !lib.osel.size) return;
-  const keys = [...lib.osel].filter(k => o.items.some(x => x.path === k));
-  if(!keys.length) return;
-  lib.busy = true; libRefreshOrphan();
-  const tag = Date.now().toString(36), moved = [], fails = [];
-  for(let i = 0; i < keys.length; i++){
-    const src = keys[i], ext = String(src).split('.').pop();
-    try{ await sbMoveCopy(src, `${LIB_DIR}/lib-r${tag}-${String(i).padStart(4, '0')}.${ext}`, false); moved.push([src, `${LIB_DIR}/lib-r${tag}-${String(i).padStart(4, '0')}.${ext}`]); }
-    catch(e){ fails.push(sbErrText(e)); }
+    await Promise.all([mover(), mover(), mover(), mover()]);
+    try{
+      const lmap = (await rvKvGet('libShaUrl')) || {}, pmap = (await rvKvGet('pdHashMapSb')) || {};
+      moved.forEach(([src, dst]) => {
+        const ou = sbPublicUrl(src), nu = sbPublicUrl(dst);
+        Object.keys(lmap).forEach(h => { if(lmap[h] === ou) lmap[h] = nu; });
+        Object.keys(pmap).forEach(h => { if(pmap[h] === ou){ delete pmap[h]; lmap[h] = nu; } });
+      });
+      await rvKvSet('libShaUrl', lmap); await rvKvSet('pdHashMapSb', pmap);
+    }catch(e){}
+    return { moved: moved.length, fails: fails.length, firstFail: fails[0] };
+  }finally{
+    sbSweepBusy = false;
   }
+}
+function sbSweepToast(r){
+  if(!r) return;
+  if(r.moved) toast(`ส่งรูปที่ไม่ได้ใช้กลับคลังรูป ${r.moved} รูปแล้ว` + (r.fails ? ` (ย้ายไม่สำเร็จ ${r.fails} รูป จะลองใหม่ตอนเปิดคลังรูปครั้งหน้า)` : ''));
+  else if(r.fails) toast('ส่งรูปที่ไม่ได้ใช้กลับคลังไม่สำเร็จ: ' + (r.firstFail || 'ไม่ทราบสาเหตุ') + ' (จะลองใหม่ตอนเปิดคลังรูปครั้งหน้า)', true);
+}
+// เปิดคลังรูป: แสดงรายการทันที แล้วเก็บตกรูปที่ไม่ได้ใช้อยู่เบื้องหลัง ถ้าเจอก็โหลดรายการใหม่
+async function libSweepInBackground(){
   try{
-    const lmap = (await rvKvGet('libShaUrl')) || {}, pmap = (await rvKvGet('pdHashMapSb')) || {};
-    moved.forEach(([src, dst]) => {
-      const ou = sbPublicUrl(src), nu = sbPublicUrl(dst);
-      Object.keys(lmap).forEach(h => { if(lmap[h] === ou) lmap[h] = nu; });
-      Object.keys(pmap).forEach(h => { if(pmap[h] === ou){ delete pmap[h]; lmap[h] = nu; } });
-    });
-    await rvKvSet('libShaUrl', lmap); await rvKvSet('pdHashMapSb', pmap);
-  }catch(e){}
-  toast(moved.length ? `ส่งกลับคลังรูป ${moved.length} รูปแล้ว` + (fails.length ? ` (ไม่สำเร็จ ${fails.length} รูป: ${fails[0]})` : '') : ('ส่งกลับไม่สำเร็จ: ' + (fails[0] || 'ไม่ทราบสาเหตุ')), !moved.length);
-  if(lib){
-    const gone = new Set(moved.map(m => m[0]));
-    lib.orphan = { items: o.items.filter(x => !gone.has(x.path)), total: o.total };
-    gone.forEach(k => lib.osel.delete(k));
-    lib.busy = false; libRender();
-    libReload();
-  }
+    const r = await sbSweepUnused(null);
+    sbSweepToast(r);
+    if(r && r.moved && lib && !lib.busy) libReload();
+  }catch(e){ /* ตรวจไม่ได้ก็แสดงคลังตามปกติ ไม่รบกวน */ }
 }
 // ผลลัพธ์ของการเลือกรูปจากคลัง → ใส่เข้าสินค้า (เหมือนตอนลากรูปอัปโหลด)
 function pdApplyToMain(urls){
@@ -5446,7 +5437,7 @@ drawerBody.addEventListener('change', e => {
 drawerBody.addEventListener('click', onDraftClick);
 drawerBody.addEventListener('click', e => {
   const main = e.target.closest('.vrow-main');
-  if(!main || e.target.closest('input, select, label, a')) return;
+  if(!main || e.target.closest('input, select, label, a, .pd-rowdrop')) return;
   const row = main.closest('.vrow');
   if(!row || row.classList.contains('is-off')) return;
   const key = comboKey(comboList(draft.options)[+row.dataset.ci]);

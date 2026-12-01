@@ -365,7 +365,7 @@ button,input,select,textarea{ font-family:inherit; font-size:inherit; color:inhe
 .vlist{ margin-top:10px; border-top:1px solid var(--line-soft); }
 .vrow{ border-bottom:1px solid var(--line-soft); }
 .vrow-main{
-  display:grid; grid-template-columns:56px minmax(0,1fr) 112px auto 32px;
+  display:grid; grid-template-columns:56px minmax(0,1fr) auto 112px auto 32px;
   gap:12px; align-items:center; padding:10px 4px; cursor:pointer;
 }
 .vrow.is-off .vrow-main{ cursor:default; }
@@ -392,9 +392,18 @@ button,input,select,textarea{ font-family:inherit; font-size:inherit; color:inhe
 .vrow-chev:hover:not(:disabled){ background:var(--line-soft); }
 .vrow-chev:disabled{ opacity:.3; cursor:default; }
 .vrow.is-open .vrow-chev{ transform:rotate(180deg); }
+/* ปุ่มลัดที่แถวหลัก: พร้อมส่ง + ใส่รูป */
+.vrow-extras{ display:flex; align-items:center; gap:8px; justify-content:flex-end; }
+.vrow-ready{ display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--ink-2); white-space:nowrap; cursor:pointer; }
+.vrow-ready input{ width:18px; height:18px; accent-color:#2f9e44; cursor:pointer; }
+.vrow-extras .vrow-imgzone{ display:inline-flex; flex-direction:row; gap:6px; margin:0; padding:3px; border:1px dashed #e7b8c9; border-radius:10px; background:#fff; font-size:12.5px; }
+.vrow-imgpick, .vrow-imglib{ border:0; background:none; font:inherit; font-size:12.5px; color:var(--ink-2); padding:4px 8px; border-radius:7px; cursor:pointer; white-space:nowrap; }
+.vrow-imgpick:hover, .vrow-imglib:hover{ background:#ffeaf2; color:#d6336c; }
+.vbulk{ display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:12px 0 0; }
+.vbulk-price{ display:inline-flex; align-items:center; gap:6px; }
+.vbulk-price input{ width:96px; border:1px solid var(--line); border-radius:8px; padding:6px 10px; font:inherit; font-size:14px; background:#fff; }
 .vrow-detail{ display:none; margin:0 4px 12px; padding:14px 16px; background:#FAF7F9; border-radius:10px; }
 .vrow.is-open .vrow-detail{ display:block; }
-.vd-ready{ margin:0 0 14px; }
 .vd-field{ margin-bottom:14px; }
 .vd-label{ display:block; font-size:12.5px; font-weight:600; color:var(--ink-2); }
 .vrow-detail select{ margin-top:6px; max-width:260px; width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; font:inherit; }
@@ -403,12 +412,13 @@ button,input,select,textarea{ font-family:inherit; font-size:inherit; color:inhe
 @media (max-width:760px){
   .vrow-main{
     grid-template-columns:56px minmax(0,1fr) 32px;
-    grid-template-areas:"thumb name chev" "price sw sw";
+    grid-template-areas:"thumb name chev" "ext ext ext" "price sw sw";
     gap:8px 12px;
   }
   .vrow-thumb{ grid-area:thumb; }
   .vrow-name{ grid-area:name; }
   .vrow-chev{ grid-area:chev; }
+  .vrow-extras{ grid-area:ext; justify-content:flex-start; flex-wrap:wrap; }
   .vrow-price{ grid-area:price; font-size:16px; }
   .vsw{ grid-area:sw; justify-self:end; }
 }
