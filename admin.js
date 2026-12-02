@@ -2069,7 +2069,7 @@ function readVarModalInputs(){
 }
 
 function renderVarModal(focus){
-  $('varAddRow').hidden = vm.rows.length >= 1; // เหลือแบบเดียว: ไม่มีตัวเลือกหลายชั้น (สี × ไซซ์) แล้ว
+  $('varAddRow').hidden = false; // ยังมีสินค้าที่ใช้หลายกลุ่ม (เช่น ดอก/ช่อ/แบบ) จึงต้องเพิ่มกลุ่มได้เสมอ
   $('varBody').innerHTML = vm.rows.map((r, i) => `
     <div class="vm-row" data-vm-row="${i}">
       <span class="vm-handle" draggable="true" data-vm-handle="${i}" title="ลากเพื่อเรียงลำดับ">☰</span>
