@@ -172,16 +172,27 @@ function setSaveState(text, cls){
   el.className = 'save-state' + (cls ? ' ' + cls : '');
 }
 
-function askConfirm(title, text, yesLabel){
+let confirmNeedWord = '';
+function askConfirm(title, text, yesLabel, needWord){
   $('confirmTitle').textContent = title;
   $('confirmText').textContent = text;
   $('confirmYes').textContent = yesLabel || 'ยืนยัน';
+  confirmNeedWord = needWord || '';
+  const inp = $('confirmType'), hint = $('confirmTypeHint');
+  inp.value = '';
+  inp.hidden = !confirmNeedWord;
+  hint.hidden = !confirmNeedWord;
+  hint.textContent = confirmNeedWord ? `เพื่อกันกดพลาด พิมพ์คำว่า “${confirmNeedWord}” ในช่องนี้ก่อน ปุ่มถึงจะกดได้` : '';
+  $('confirmYes').disabled = !!confirmNeedWord;
   $('confirmScrim').hidden = false;
+  if(confirmNeedWord) setTimeout(() => inp.focus(), 50);
   return new Promise(resolve => { confirmResolve = resolve; });
 }
 
 function closeConfirm(answer){
   $('confirmScrim').hidden = true;
+  confirmNeedWord = '';
+  $('confirmType').hidden = true; $('confirmTypeHint').hidden = true; $('confirmYes').disabled = false;
   if(confirmResolve){ confirmResolve(answer); confirmResolve = null; }
 }
 
@@ -384,13 +395,14 @@ async function saveCatalog(successMsg){
 
 /* ───── ตั้งค่าร้าน: แถบสถานะบนหน้ารายการ + หน้าต่างตั้งค่า (สวิตช์/ช่องยอดนัดรับฟรีเดิมย้ายเข้าไปอยู่ในหน้าต่างนี้ ทำงานเหมือนเดิมทุกอย่าง) ───── */
 function renderSettingsStrip(){
-  const strip = $('settingsStrip');
-  if(!strip) return;
-  strip.hidden = false;
-  const set = (id, text, warn) => { const el = $(id); el.textContent = text; el.classList.toggle('is-warn', !!warn); };
-  set('ssPrice', pricesHidden ? 'ราคา: ซ่อนอยู่' : 'ราคา: แสดง', pricesHidden);
-  set('ssOrder', (ordersClosed || pricesHidden) ? 'สั่งซื้อ: ปิดอยู่' : 'สั่งซื้อ: เปิด', ordersClosed || pricesHidden);
-  set('ssFree', `นัดรับฟรี ${Number(freePickupMin).toLocaleString('en-US')} บาทขึ้นไป`, false);
+  const el = $('shopAlert');
+  if(!el) return;
+  let msg = '';
+  if(pricesHidden) msg = 'ตอนนี้ซ่อนราคาอยู่ — ลูกค้าเห็น “ทักเพจสอบถามราคา” และสั่งซื้อไม่ได้';
+  else if(ordersClosed) msg = 'ตอนนี้ปิดรับออเดอร์อยู่ — ลูกค้ายังเห็นสินค้าและราคา แต่กดสั่งไม่ได้';
+  $('shopAlertText').textContent = msg;
+  el.hidden = !msg;
+  const om = $('ownerMenu'); if(om) om.classList.toggle('has-alert', !!msg);
 }
 function openSettingsModal(){ $('settingsScrim').hidden = false; }
 function closeSettingsModal(){ $('settingsScrim').hidden = true; }
@@ -758,6 +770,10 @@ function renderBulk(rows){
   const all = vis.length > 0 && vis.every(i => selected.has(i));
   const some = !all && vis.some(i => selected.has(i));
   ['selAll2'].forEach(id => { $(id).checked = all; $(id).indeterminate = some; });
+  const selReady = [...selected].filter(i => catalog[i]);
+  const allReady = selReady.length > 0 && selReady.every(i => catalog[i].ready);
+  $('bulkReady').hidden = allReady;
+  $('bulkUnready').hidden = !allReady;
   $('bulkHide').hidden = filterStatus === '__hidden__';
   $('bulkUnhide').hidden = filterStatus !== '__hidden__';
   updateCatalogBtn(rows);
@@ -814,8 +830,8 @@ function renderList(){
     .forEach(([t, n]) => flowerOpts.push([t, `${t} (${n})`]));
   if(noneCount) flowerOpts.push(['__none__', `⚠ ยังไม่ระบุชนิด (${noneCount})`]);
   if(offCount) flowerOpts.push(['__off__', `⚠ ชนิดนอกรายการ (${offCount})`]);
-  $('flowerFilter').innerHTML = flowerOpts.map(([v, l]) => `<option value="${esc(v)}"${v === filterFlower ? ' selected' : ''}>${esc(l)}</option>`).join('');
-  $('flowerFilter').classList.toggle('is-active', !!filterFlower);
+  if($('flowerFilter')) $('flowerFilter').innerHTML = flowerOpts.map(([v, l]) => `<option value="${esc(v)}"${v === filterFlower ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  if($('flowerFilter')) $('flowerFilter').classList.toggle('is-active', !!filterFlower);
 
   const rows = visibleProducts();
   const filtering = filterCat !== 'ทั้งหมด' || !!filterStatus || !!searchTerm.trim() || !!filterFlower;
@@ -824,6 +840,7 @@ function renderList(){
   $('listCard').hidden = !catalog.length;
   $('listMeta').textContent = filtering ? `แสดง ${rows.length} จาก ${pool.length} รายการ` : `ทั้งหมด ${pool.length} รายการ`;
 
+  { const ps = $('pageSub'); if(ps) ps.textContent = `ทั้งหมด ${pool.length} รายการ · พร้อมส่ง ${pool.filter(p => p.ready).length} รายการ`; }
   if(!catalog.length){ $('productList').innerHTML = ''; return; }
   if(!rows.length){
     $('productList').innerHTML =
@@ -862,10 +879,12 @@ function renderList(){
           <p class="row-sub"><span>${esc(p.id || '—')}</span>${sizeTagText(p) ? `<span>${esc(sizeTagText(p))}</span>` : ''}${flowerHtml}${shipTagHtml(p)}${warns.join('')}</p>
           ${vinfo && vinfo.summary ? `<p class="row-variants">${esc(vinfo.summary)}</p>` : ''}
         </div>
-        <span class="td-status"><button class="badge ${p.ready ? 'badge-ok' : ''}" data-act="ready-toggle" data-i="${i}" title="กดเพื่อสลับสถานะ">${p.ready ? 'พร้อมส่ง' : 'ปกติ'}</button></span>
+        <span class="td-status"><button class="badge ${p.ready ? 'badge-ok' : ''}" data-act="ready-toggle" data-i="${i}" title="กดเพื่อสลับสถานะ">${p.ready ? 'พร้อมส่ง' : 'ไม่พร้อมส่ง'}</button></span>
         <span class="td-price">${pi.text}<small>${pi.note}</small></span>
         <span class="td-cat">${esc(p.cat || '—')}</span>
-        <details class="menu td-menu">
+        <div class="td-menu td-actions">
+        <button class="btn btn-ghost btn-sm td-edit" data-act="edit" data-i="${i}">แก้ไข</button>
+        <details class="menu">
           <summary class="icon-btn" title="เมนูอื่นๆ">⋯</summary>
           <div class="menu-pop">
             <button data-act="edit" data-i="${i}">แก้ไข</button>
@@ -876,6 +895,7 @@ function renderList(){
             <button class="is-danger" data-act="del" data-i="${i}">ลบสินค้า</button>
           </div>
         </details>
+        </div>
         ${isOpen ? variantPanelHtml(p, i) : ''}
       </div>`;
   }).join('');
@@ -1056,9 +1076,9 @@ function updateSummaries(){
   const mode = priceMode(draft);
   const nc = (draft.colors || []).length;
   let price = '';
-  if(mode === 'single') price = nc ? nc + ' สี' : 'ไม่มีตัวแปร';
+  if(mode === 'single') price = nc ? nc + ' สี' : 'ไม่มีตัวเลือก';
   if(mode === 'sizes') price = 'ไซซ์ ' + (draft.sizes || []).length + ' ค่า' + (nc ? ' · ' + nc + ' สี' : '');
-  if(mode === 'options') price = (draft.options || []).length + ' ตัวแปร · เปิดขาย ' + (draft.variants || []).length + ' แบบ';
+  if(mode === 'options') price = (draft.options || []).length + ' ตัวเลือก · เปิดขาย ' + (draft.variants || []).length + ' แบบ';
   const media = (draft.image ? 'มีรูปหลัก' : 'ยังไม่มีรูป') + ((draft.images || []).length ? ' · แกลเลอรี ' + draft.images.length + ' รูป' : '');
   const na = (draft.addons || []).length + (draft.colors || []).reduce((a, c) => a + (c.addons || []).length, 0);
   const auto = $('sizeAutoText');
@@ -1147,11 +1167,11 @@ function sizeFieldHtml(){
     field: `
       <div class="field">
         <span>ขนาด</span>
-        <p class="size-auto">ตั้งในการ์ด “ตัวแปร” · <b id="sizeAutoText">${esc((derivedSizeTags(draft) || []).join(', ') || 'ยังไม่ได้ตั้ง')}</b></p>
+        <p class="size-auto">ตั้งในการ์ด “ราคาและตัวเลือก” · <b id="sizeAutoText">${esc((derivedSizeTags(draft) || []).join(', ') || 'ยังไม่ได้ตั้ง')}</b></p>
       </div>`,
     notes: `
       <p class="field-hint">ขนาด: ระบบสรุปให้เองตอนบันทึก ${draft.cat === 'ช่อดอกไม้' ? 'แถวที่เลือก “อัตโนมัติ” จะใช้คำว่า “ใส่เงิน” ในชื่อเป็นตัวตัดสิน' : 'แถวที่ไม่ได้เลือกค่า จะไม่ถูกจัดเข้าตัวกรองขนาดใดๆ ในหน้าร้าน'}</p>
-      ${offListSizeTags(draft).length ? `<p class="field-hint size-warn">⚠ มีค่า “${esc(offListSizeTags(draft).join(', '))}” ที่หน้าร้านไม่มีให้กรองในหมวดนี้ — แก้ที่การ์ด “ตัวแปร”</p>` : ''}`
+      ${offListSizeTags(draft).length ? `<p class="field-hint size-warn">⚠ มีค่า “${esc(offListSizeTags(draft).join(', '))}” ที่หน้าร้านไม่มีให้กรองในหมวดนี้ — แก้ที่การ์ด “ราคาและตัวเลือก”</p>` : ''}`
   };
 }
 
@@ -1185,15 +1205,15 @@ function renderMainPanel(){
         <span>ราคา (บาท)</span>
         <input type="number" min="0" step="1" data-bind="price" data-type="number" value="${num(draft.price) || ''}">
       </label>
-      <p class="field-hint">${(draft.colors || []).length ? 'ราคานี้ใช้กับทุกสีในการ์ด “ตัวแปร”' : 'ถ้ามีหลายแบบที่ราคาต่างกัน ให้ใช้การ์ด “ตัวแปร” แล้วตั้งราคาที่นั่นแทน'}</p>`;
+      <p class="field-hint">${(draft.colors || []).length ? 'ราคานี้ใช้กับทุกสีในการ์ด “ราคาและตัวเลือก”' : 'ถ้ามีหลายแบบที่ราคาต่างกัน ให้ใช้การ์ด “ราคาและตัวเลือก” แล้วตั้งราคาที่นั่นแทน'}</p>`;
   }else{
     const shown = mode === 'sizes' ? (num(draft.price) || Math.min(...(draft.sizes || []).map(s => num(s.price)).filter(Boolean), Infinity)) : 0;
     priceField = `
       <label class="field is-locked">
         <span>ราคา (บาท)</span>
-        <input type="text" disabled value="${Number.isFinite(shown) && shown ? 'เริ่มต้น ' + baht(shown) : 'ตั้งที่การ์ดตัวแปร'}">
+        <input type="text" disabled value="${Number.isFinite(shown) && shown ? 'เริ่มต้น ' + baht(shown) : 'ตั้งที่การ์ดราคาและตัวเลือก'}">
       </label>
-      <p class="field-hint">สินค้านี้มีตัวแปร ราคาตั้งแยกในแต่ละแถวของการ์ด “ตัวแปร”</p>`;
+      <p class="field-hint">สินค้านี้มีตัวเลือก ราคาตั้งแยกในแต่ละแถวของการ์ด “ราคาและตัวเลือก”</p>`;
   }
 
   $('panelMain').innerHTML = `
@@ -1257,7 +1277,7 @@ function renderMainPanel(){
       <div class="main-row">
         <label class="check${hasVars ? ' is-locked' : ''}" style="margin:0">
           <input type="checkbox" ${hasVars ? 'disabled' : 'data-bind="ready" data-type="bool"'}${draft.ready ? ' checked' : ''}>
-          <span>${hasVars ? 'พร้อมส่ง — ตั้งแยกในแต่ละแถวของการ์ด “ตัวแปร”' : 'ทำไว้แล้ว พร้อมส่งทันที (ขึ้นป้าย “พร้อมส่ง” ในหน้าร้าน)'}</span>
+          <span>${hasVars ? 'พร้อมส่ง — ตั้งแยกในแต่ละแถวของการ์ด “ราคาและตัวเลือก”' : 'ทำไว้แล้ว พร้อมส่งทันที (ขึ้นป้าย “พร้อมส่ง” ในหน้าร้าน)'}</span>
         </label>
       </div>
 
@@ -1454,7 +1474,7 @@ function colorsBlockHtml(){
   return `
     <div class="group">
       <div class="group-head">
-        <h3>ตัวแปร: สี</h3>
+        <h3>ตัวเลือก: สี</h3>
         <button class="btn btn-ghost btn-sm" data-act="add-color">+ เพิ่มสี</button>
       </div>
       <p class="group-note">ทุกสีใช้ราคาเดียวกันจากการ์ดแรก ลูกค้ากดเลือกสีแล้วรูปจะเปลี่ยนตาม</p>
@@ -1506,9 +1526,9 @@ function renderPricePanel(){
   if(mode === 'single' && !hasColors){
     body = `
       <div class="group var-empty">
-        <p class="var-empty-title">ยังไม่มีตัวแปร</p>
-        <p class="group-note" style="margin:0 0 12px">สินค้านี้ขายแบบเดียว ใช้ราคาและสถานะพร้อมส่งจากการ์ดแรก ถ้ามีหลายแบบ (เช่น ปกติ / ใส่เงิน) ให้เพิ่มตัวแปร แล้วตั้งราคา รูป และพร้อมส่งแยกแต่ละค่า</p>
-        <button class="btn btn-ghost" data-act="add-var">+ เพิ่มตัวแปร</button>
+        <p class="var-empty-title">ยังไม่มีตัวเลือก</p>
+        <p class="group-note" style="margin:0 0 12px">สินค้านี้ขายแบบเดียว ใช้ราคาและสถานะพร้อมส่งจากการ์ดแรก ถ้ามีหลายแบบ (เช่น ปกติ / ใส่เงิน) ให้เพิ่มตัวเลือก แล้วตั้งราคา รูป และพร้อมส่งแยกแต่ละค่า</p>
+        <button class="btn btn-ghost" data-act="add-var">+ เพิ่มตัวเลือก (เช่น ปกติ / ใส่เงิน)</button>
       </div>`;
   }
 
@@ -1516,7 +1536,7 @@ function renderPricePanel(){
   if(mode === 'single' && hasColors){
     body = colorsBlockHtml() + `
       <div class="group var-foot">
-        <button class="btn btn-ghost btn-sm" data-act="to-options">เปลี่ยนเป็นตัวแปรแบบตั้งราคาแยกแต่ละสี / เพิ่มตัวแปรอื่น</button>
+        <button class="btn btn-ghost btn-sm" data-act="to-options">เปลี่ยนเป็นรูปแบบใหม่ (แถวละตัวเลือก ตั้งราคาแยกได้ แนะนำ)</button>
       </div>`;
   }
 
@@ -1526,7 +1546,7 @@ function renderPricePanel(){
     body = `
       <div class="group">
         <div class="group-head">
-          <h3>ตัวแปร: ไซซ์</h3>
+          <h3>ตัวเลือก: ไซซ์</h3>
           <button class="btn btn-ghost btn-sm" data-act="add-size">+ เพิ่มค่า</button>
         </div>
         <p class="group-note">ราคาที่ถูกที่สุดจะถูกใช้เป็นราคาเริ่มต้นที่โชว์บนการ์ดสินค้าในหน้าร้าน</p>
@@ -1575,8 +1595,8 @@ function renderPricePanel(){
       </div>
       ${hasColors ? colorsBlockHtml() : ''}
       <div class="group var-foot">
-        <button class="btn btn-ghost btn-sm" data-act="to-options">เพิ่มตัวแปรอีกชั้น (เช่น สี × ไซซ์)</button>
-        <button class="btn btn-ghost btn-sm is-danger" data-act="clear-vars">เลิกใช้ตัวแปร</button>
+        <button class="btn btn-ghost btn-sm" data-act="to-options">เปลี่ยนเป็นรูปแบบใหม่ (แถวละตัวเลือก แนะนำ)</button>
+        <button class="btn btn-ghost btn-sm is-danger" data-act="clear-vars">เลิกใช้ตัวเลือก</button>
       </div>`;
   }
 
@@ -1614,7 +1634,7 @@ function renderPricePanel(){
         </div>
       </div>` : ''}
       <div class="group var-foot">
-        <button class="btn btn-ghost btn-sm is-danger" data-act="clear-vars">เลิกใช้ตัวแปร</button>
+        <button class="btn btn-ghost btn-sm is-danger" data-act="clear-vars">เลิกใช้ตัวเลือก</button>
       </div>`;
   }
 
@@ -1703,10 +1723,10 @@ function renderAddonsPanel(){
       <div class="group-head"><h3>ของเสริมของสินค้าชิ้นนี้</h3></div>
       <p class="group-note">ลูกค้ากดเปิด/ปิดได้เอง เลือกพร้อมกันหลายอย่างได้ ราคาจะบวกเพิ่มจากราคาสินค้า${
         (draft.colors || []).length
-          ? ' — สินค้าชิ้นนี้มีสีให้เลือก ถ้าของเสริมมีเฉพาะบางสี ให้ไปใส่ในการ์ด “ตัวแปร” แทน'
+          ? ' — สินค้าชิ้นนี้มีสีให้เลือก ถ้าของเสริมมีเฉพาะบางสี ให้ไปใส่ในการ์ด “ราคาและตัวเลือก” แทน'
           : ''}</p>
       ${addonsEditorHtml(draft.addons, 'addons', 'add-addon')}
-      ${usedOnColors ? '<p class="field-hint">หมายเหตุ: ตอนนี้มีของเสริมที่ผูกกับสีอยู่แล้วในการ์ด “ตัวแปร”</p>' : ''}
+      ${usedOnColors ? '<p class="field-hint">หมายเหตุ: ตอนนี้มีของเสริมที่ผูกกับสีอยู่แล้วในการ์ด “ราคาและตัวเลือก”</p>' : ''}
     </div>`;
 }
 
@@ -1989,7 +2009,7 @@ async function convertToOptions(){
     if(!colors.length){ toast('เพิ่มสีก่อน', true); return; }
     const losing = colors.some(c => (c.addons || []).length);
     if(losing){
-      const ok = await askConfirm('เปลี่ยนเป็นตัวแปร', 'ของเสริมเฉพาะสีจะหายไป (ตัวแปรเก็บของเสริมรายแถวไม่ได้ ส่วนรูปทุกรูปยังติดไปครบ) ทำต่อไหม', 'เปลี่ยน');
+      const ok = await askConfirm('เปลี่ยนเป็นตัวเลือก', 'ของเสริมเฉพาะสีจะหายไป (ตัวเลือกเก็บของเสริมรายแถวไม่ได้ ส่วนรูปทุกรูปยังติดไปครบ) ทำต่อไหม', 'เปลี่ยน');
       if(!ok) return;
     }
     const base = num(draft.price);
@@ -2009,7 +2029,7 @@ async function convertToOptions(){
 }
 
 async function clearVariables(){
-  const ok = await askConfirm('เลิกใช้ตัวแปร', 'ราคา รูป และพร้อมส่งของแต่ละค่าจะหายไป สินค้ากลับไปขายราคาเดียว (ตั้งราคาที่การ์ดแรก) ทำต่อไหม', 'เลิกใช้ตัวแปร');
+  const ok = await askConfirm('เลิกใช้ตัวเลือก', 'ราคา รูป และพร้อมส่งของแต่ละค่าจะหายไป สินค้ากลับไปขายราคาเดียว (ตั้งราคาที่การ์ดแรก) ทำต่อไหม', 'เลิกใช้ตัวเลือก');
   if(!ok) return;
   const min = Math.min(...(draft.sizes || []).map(s => num(s.price)).filter(Boolean), Infinity);
   delete draft.sizes; delete draft.options; delete draft.variants;
@@ -2028,12 +2048,12 @@ function openVarModal(){
   vm = {
     rows: old.length
       ? old.map((o, i) => ({ name: o.name || '', values: (o.values || []).slice(), orig: i }))
-      : [{ name:'', values:[], orig:null }],
+      : [{ name:'แบบ', values:[], orig:null }],
     dragFrom: null
   };
   $('varTitle').textContent = old.length ? 'แก้ไขตัวเลือก' : 'สร้างตัวเลือก';
   $('varScrim').hidden = false;
-  renderVarModal(old.length ? null : { row:0, field:'name' });
+  renderVarModal(old.length ? null : { row:0, field:'newval' });
 }
 
 function closeVarModal(){
@@ -2049,15 +2069,16 @@ function readVarModalInputs(){
 }
 
 function renderVarModal(focus){
+  $('varAddRow').hidden = vm.rows.length >= 1; // เหลือแบบเดียว: ไม่มีตัวเลือกหลายชั้น (สี × ไซซ์) แล้ว
   $('varBody').innerHTML = vm.rows.map((r, i) => `
     <div class="vm-row" data-vm-row="${i}">
       <span class="vm-handle" draggable="true" data-vm-handle="${i}" title="ลากเพื่อเรียงลำดับ">☰</span>
       <label class="vm-name">
-        <span class="vm-label">ชื่อตัวเลือก</span>
+        <span class="vm-label">ชื่อกลุ่ม (เช่น แบบ, สี)</span>
         <input type="text" data-vm-name="${i}" value="${esc(r.name)}" placeholder="เช่น สี, แบบ" autocomplete="off">
       </label>
       <div class="vm-vals">
-        <span class="vm-label">ค่าตัวเลือก</span>
+        <span class="vm-label">ตัวเลือกที่ขาย (เช่น ปกติ, ใส่เงิน 10 ใบ)</span>
         <div class="vm-chips">
           ${r.values.map((v, vi) => `<span class="vm-chip" data-vm-chip="${i}" data-vi="${vi}" title="${r.values.length > 1 ? 'ลากเพื่อเรียงลำดับ (จอสัมผัส: กดค้างแล้วลาก)' : ''}">${esc(v)}<button type="button" data-vm-rmval="${i}" data-vi="${vi}" aria-label="ลบ ${esc(v)}">✕</button></span>`).join('')}
         </div>
@@ -2456,7 +2477,7 @@ function validateDraft(){
   }
   if(mode === 'options'){
     const options = draft.options || [];
-    if(!options.length) return 'เพิ่มชั้นตัวเลือกอย่างน้อย 1 ชั้น';
+    if(!options.length) return 'เพิ่มตัวเลือกอย่างน้อย 1 อย่าง เช่น ปกติ';
     if(options.some(o => !String(o.name || '').trim())) return 'ตั้งชื่อชั้นตัวเลือกให้ครบ';
     if(options.some(o => !(o.values || []).length)) return 'ทุกชั้นต้องมีค่าให้เลือกอย่างน้อย 1 ค่า';
     const vs = draft.variants || [];
@@ -2641,7 +2662,8 @@ async function importFromFile(file){
   const ok = await askConfirm(
     'นำเข้าสินค้า',
     `ไฟล์นี้มีสินค้า ${list.length} รายการ จะเขียนทับข้อมูลสินค้าทั้งหมดที่มีอยู่ตอนนี้ (${catalog.length} รายการ)`,
-    'นำเข้าและเขียนทับ');
+    'นำเข้าและเขียนทับ',
+    'ยืนยัน');
   if(!ok) return;
 
   selected.clear();
@@ -3994,7 +4016,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
 function libOpenForZone(z){
   if(!draft) return;
   const p = z.dataset.pdRow, single = !!z.dataset.pdSingle;
-  const label = p === 'im' ? 'รูปเพิ่มเติมของตัวแปร' : (p.startsWith('colors') ? 'รูปของสี' : (p.startsWith('sizes') ? 'รูปของไซซ์' : (p.startsWith('variants') ? 'รูปของแบบนี้' : 'รูปของเสริม')));
+  const label = p === 'im' ? 'รูปเพิ่มเติมของตัวเลือก' : (p.startsWith('colors') ? 'รูปของสี' : (p.startsWith('sizes') ? 'รูปของไซซ์' : (p.startsWith('variants') ? 'รูปของแบบนี้' : 'รูปของเสริม')));
   libOpen({ label: label + ' · ' + (String(draft.id || '').trim() || '(ยังไม่มีรหัส)'), slug: () => pdSlug(draft && draft.id), onPick: urls => { if(p === 'im') pdApplyToModal(urls); else pdApplyToRow(p, urls, single); } });
 }
 
@@ -5099,7 +5121,7 @@ $('logoutBtn').addEventListener('click', async () => {
 });
 
 $('searchBox').addEventListener('input', e => { searchTerm = e.target.value; renderList(); });
-$('flowerFilter').addEventListener('change', e => { filterFlower = e.target.value; renderList(); });
+if($('flowerFilter')) $('flowerFilter').addEventListener('change', e => { filterFlower = e.target.value; renderList(); });
 $('statusFilter').addEventListener('change', e => { filterStatus = e.target.value; renderList(); });
 $('fixPill').addEventListener('click', () => { filterStatus = filterStatus === '__fix__' ? '' : '__fix__'; renderList(); });
 
@@ -5455,6 +5477,10 @@ $('editorClose').addEventListener('click', closeEditor);
 $('saveBtn').addEventListener('click', saveDraft);
 
 $('confirmYes').addEventListener('click', () => closeConfirm(true));
+$('confirmType').addEventListener('input', e => { $('confirmYes').disabled = e.target.value.trim() !== confirmNeedWord; });
+$('confirmType').addEventListener('keydown', e => {
+  if(e.key === 'Enter' && e.target.value.trim() === confirmNeedWord && confirmNeedWord){ e.preventDefault(); closeConfirm(true); }
+});
 $('confirmNo').addEventListener('click', () => closeConfirm(false));
 $('confirmScrim').addEventListener('click', e => { if(e.target === $('confirmScrim')) closeConfirm(false); });
 
@@ -5974,42 +6000,6 @@ async function saveSold(){
 /* ───── เหตุการณ์ ───── */
 $('siteBtn').addEventListener('click', openSiteModal);
 $('settingsBtn').addEventListener('click', openSettingsModal);
-// แถบสถานะด้านบน: กดแล้วสลับค่าได้ทันที (ซ่อน/แสดงราคา, เปิด/ปิดสั่งซื้อ จะถามยืนยันก่อนทุกครั้ง) · นัดรับฟรี = แก้ตัวเลขในแถบเลย
-$('ssPrice').title = 'กดเพื่อซ่อน/แสดงราคาบนหน้าร้าน';
-$('ssOrder').title = 'กดเพื่อเปิด/ปิดการสั่งซื้อบนหน้าร้าน';
-$('ssFree').title = 'กดเพื่อแก้ยอดนัดรับฟรี';
-$('ssPrice').addEventListener('click', () => {
-  if($('hidePricesBtn').disabled){ toast('กำลังโหลดสถานะร้าน รอสักครู่แล้วกดใหม่'); return; }
-  togglePricesHidden();
-});
-$('ssOrder').addEventListener('click', () => {
-  if($('closeOrdersBtn').disabled){ toast('กำลังโหลดสถานะร้าน รอสักครู่แล้วกดใหม่'); return; }
-  if(pricesHidden){ toast('ตอนนี้ซ่อนราคาอยู่ จึงปิดการสั่งซื้อไปพร้อมกันแล้ว — กดที่ “ราคา” เพื่อแสดงราคาก่อน'); return; }
-  toggleOrdersClosed();
-});
-function ssFreeOpen(){
-  if($('freeMinInput').disabled){ toast('กำลังโหลดสถานะร้าน รอสักครู่แล้วกดใหม่'); return; }
-  $('ssFree').hidden = true; $('ssFreeEdit').hidden = false;
-  const inp = $('ssFreeInput'); inp.value = String(freePickupMin); inp.focus(); inp.select();
-}
-function ssFreeClose(){ $('ssFreeEdit').hidden = true; $('ssFree').hidden = false; }
-async function ssFreeSave(){
-  const okBtn = $('ssFreeOk');
-  if(okBtn.disabled) return;
-  okBtn.disabled = true;
-  try{
-    $('freeMinInput').value = $('ssFreeInput').value;
-    await saveFreeMin(); // ตรวจตัวเลข + ถามยืนยัน + บันทึก (ถ้ายกเลิกหรือกรอกผิด ช่องแก้ไขยังเปิดอยู่)
-    if(Math.round(Number($('ssFreeInput').value)) === freePickupMin) ssFreeClose();
-  } finally { okBtn.disabled = false; }
-}
-$('ssFree').addEventListener('click', ssFreeOpen);
-$('ssFreeOk').addEventListener('click', ssFreeSave);
-$('ssFreeNo').addEventListener('click', ssFreeClose);
-$('ssFreeInput').addEventListener('keydown', e => {
-  if(e.key === 'Enter'){ e.preventDefault(); ssFreeSave(); }
-  else if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); ssFreeClose(); }
-});
 $('settingsScrim').addEventListener('click', e => { if(e.target === $('settingsScrim')) closeSettingsModal(); });
 $('siteCancel').addEventListener('click', () => closeSiteModal());
 $('siteSave').addEventListener('click', saveSite);

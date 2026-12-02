@@ -1601,3 +1601,74 @@ body.vm-chip-dragging, body.vm-chip-dragging *{ cursor:grabbing !important; user
 .set-chip-edit .set-edit-ok{ border:0; border-radius:999px; padding:5px 12px; background:var(--brand); color:#fff; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .set-chip-edit .set-edit-ok:disabled{ opacity:.6; cursor:default; }
 .set-chip-edit .set-edit-no{ border:0; background:transparent; color:var(--ink-3); font-size:14px; cursor:pointer; padding:4px 8px; }
+
+/* =========================================================
+   จัด UI รอบ 1 (ตามแบบ Figma): เมนูซ้าย + หน้าสินค้า สำหรับพนักงาน
+   ========================================================= */
+.sb-owner{ margin-top:auto; border-top:1px solid var(--line-soft); padding-top:6px; }
+.sb-owner > summary{ list-style:none; }
+.sb-owner > summary::-webkit-details-marker{ display:none; }
+.sb-owner-sum::after{ content:"›"; margin-left:auto; font-size:18px; line-height:1; color:var(--ink-3); transition:transform .15s; }
+.sb-owner[open] > .sb-owner-sum{ background:var(--brand-soft); color:var(--brand-dark); font-weight:600; }
+.sb-owner[open] > .sb-owner-sum .sb-ico{ color:var(--brand); }
+.sb-owner[open] > .sb-owner-sum::after{ transform:rotate(90deg); color:var(--brand); }
+.sb-owner-body{ display:flex; flex-direction:column; gap:1px; padding:4px 0 2px 6px; }
+.sb-owner-note{ margin:2px 10px 4px; font-size:12px; line-height:1.35; color:var(--ink-3); }
+.sb-owner-body .sb-item{ font-size:14px; padding:6px 11px; }
+.sb-owner-body .sb-item.is-danger{ border:1px dashed #E7B4B4; margin-top:2px; }
+.sb-owner-body .sb-label{ margin:8px 10px 2px; }
+
+.shop-alert{ display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:0 0 14px; padding:11px 16px; border-radius:12px; background:var(--warn-soft); border:1px solid #E9D9A0; color:var(--warn); font-size:14px; }
+.shop-alert[hidden]{ display:none; }
+.shop-alert-ico{ flex:none; width:22px; height:22px; border-radius:50%; background:var(--warn); color:#fff; display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:13px; }
+.shop-alert b{ font-weight:600; }
+.shop-alert-hint{ margin-left:auto; font-size:13px; opacity:.85; }
+
+.td-status .badge{ position:relative; min-height:28px; padding:4px 10px 4px 54px; background:transparent; color:var(--ink-3); font-weight:500; white-space:nowrap; }
+.td-status .badge::before{ content:""; position:absolute; left:6px; top:50%; width:38px; height:22px; margin-top:-11px; border-radius:999px; background:#D8D2D6; transition:background .15s; }
+.td-status .badge::after{ content:""; position:absolute; left:8px; top:50%; width:18px; height:18px; margin-top:-9px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:left .15s; }
+.td-status .badge-ok{ background:transparent; color:var(--ok); }
+.td-status .badge-ok::before{ background:var(--ok); }
+.td-status .badge-ok::after{ left:26px; }
+.td-status .badge:hover{ filter:none; }
+
+.td-actions{ display:flex; align-items:center; gap:6px; justify-self:end; }
+@media (min-width:761px){
+  .list-card{ --cols:28px 20px 44px minmax(0,1fr) 170px 130px 120px 124px; }
+}
+@media (max-width:760px){
+  .td-actions .td-edit{ display:none; }
+}
+
+
+/* =========================================================
+   จัด UI รอบ 2 (ตามแบบ Figma): หน้าแก้ไขสินค้า 3 ขั้น + "เพิ่มเติม"
+   ========================================================= */
+.ed-step{ display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; margin-right:10px; border-radius:50%; background:var(--brand); color:#fff; font-size:13px; font-weight:600; vertical-align:middle; }
+.ed-card .card-head h3{ font-size:17px; }
+
+.ed-more{ background:var(--panel); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; }
+.ed-more-head{ display:flex; align-items:baseline; gap:10px; padding:16px 16px 12px; }
+.ed-more-head h3{ margin:0; font-size:16px; font-weight:600; }
+.ed-more-head small{ color:var(--ink-3); font-size:12.5px; }
+.ed-more > details.ed-card{ box-shadow:none; border-radius:0; border-top:1px solid var(--line-soft); }
+.ed-more-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; border-top:1px solid var(--line-soft); }
+.ed-more-row b{ display:block; font-size:14.5px; font-weight:600; }
+.ed-more-row small{ display:block; font-size:12.5px; color:var(--ink-3); }
+.ed-more-row .ed-poster{ flex:none; white-space:nowrap; }
+@media (max-width:560px){ .ed-more-row{ flex-wrap:wrap; } .ed-poster-txt{ display:inline; } }
+
+
+/* =========================================================
+   จัด UI รอบ 3 (ตามแบบ Figma): เมนูเจ้าของร้าน + กันกดพลาดตอนนำเข้า
+   ========================================================= */
+.confirm-type{ width:100%; margin:8px 0 2px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font:inherit; font-size:15px; background:var(--panel); color:var(--ink); }
+.confirm-type:focus{ outline:2px solid var(--brand); outline-offset:1px; }
+.confirm-type-hint{ margin:10px 0 0; font-size:13px; line-height:1.45; color:var(--danger); }
+.confirm-type[hidden], .confirm-type-hint[hidden]{ display:none; }
+#confirmYes:disabled{ opacity:.45; cursor:not-allowed; }
+.sb-owner.has-alert > .sb-owner-sum span::after{ content:""; display:inline-block; width:8px; height:8px; margin-left:8px; border-radius:50%; background:var(--warn); vertical-align:middle; }
+
+
+/* รอบ 4: ตัวเลือกกลุ่มเดียว */
+.vm-add[hidden]{ display:none; }
