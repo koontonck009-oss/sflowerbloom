@@ -3327,7 +3327,7 @@ document.addEventListener('keydown', function(e){
   if(e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target;
   if(t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-  const onTop = ['reviewLightbox', 'promoOverlay', 'reviewsAllModal', 'orderSummaryModal']
+  const onTop = ['reviewLightbox', 'promoOverlay', 'orderSummaryModal']
     .some(id => { const el = document.getElementById(id); return el && el.classList.contains('open'); });
   if(onTop) return;
   if(e.key === 'Escape'){ closeProductModal(); }
@@ -4034,7 +4034,7 @@ function startReviewBelt(){
     reviewBeltRAF = requestAnimationFrame(tick);
     const dt = Math.min(now - last, 64); last = now;
     if(document.hidden) return;
-    if(document.getElementById('reviewsAllModal')?.classList.contains('open')) return;
+    if(document.getElementById('reviewsPage')?.classList.contains('open')) return;
     if(document.getElementById('reviewLightbox')?.classList.contains('open')) return;
     if(!loopW || frames++ % 120 === 0) measure(); // วัดซ้ำทุก ~2 วินาที เผื่อหมุนจอ/เปลี่ยนขนาด ไม่วัดทุกเฟรม
     if(loopW <= 0) return;
@@ -4054,7 +4054,7 @@ function startReviewAutoScroll(){
   return;
   reviewAutoTimer = setInterval(() => {
     if(document.hidden) return;
-    if(document.getElementById('reviewsAllModal')?.classList.contains('open')) return;
+    if(document.getElementById('reviewsPage')?.classList.contains('open')) return;
     if(document.getElementById('reviewLightbox')?.classList.contains('open')) return;
     const card = scrollEl.querySelector('.review-card');
     const firstClone = scrollEl.querySelector('.review-card-clone');
@@ -4141,30 +4141,66 @@ function escapeHtmlText(t){
 }
 function openProductFromReview(id){
   closeReviewLightbox();
-  if(document.getElementById('reviewsAllModal').classList.contains('open')) closeReviewsAll();
+  // หน้ารีวิวเปิดค้างอยู่ใต้หน้าสินค้า — กดย้อนกลับจากหน้าสินค้าแล้วจะกลับมาที่หน้ารีวิวเดิม
   openProductModal(id);
+}
+/* ---------- หน้ารีวิวจากลูกค้า (เต็มจอ) ----------
+   เปิดเป็น "หน้า" เหมือนหน้าสินค้า: ปุ่มย้อนกลับของเครื่อง/เบราว์เซอร์ปิดหน้านี้ได้ (state: reviewsPage, #reviews)
+   แกลเลอรีแบ่งเป็น 4 คอลัมน์ (คอม) / 2 คอลัมน์ (มือถือ) รูปคงสัดส่วนจริง แจกรูปวนทีละคอลัมน์เพื่อให้ความสูงใกล้เคียงกัน */
+const rvpMQ = window.matchMedia('(min-width:860px)');
+function rvpFit(img){
+  // ตั้งสัดส่วนกรอบตามรูปจริง (จำกัด 0.6–1.6 กันรูปสูง/แบนเกินไป) — ก่อนโหลดเสร็จใช้ 4:5 กันหน้ากระโดด
+  if(!img || !img.naturalWidth || !img.naturalHeight) return;
+  const r = Math.min(1.6, Math.max(0.6, img.naturalWidth / img.naturalHeight));
+  img.parentNode.style.aspectRatio = String(r);
 }
 function renderReviewsAllGrid(){
   const grid = document.getElementById('reviewsAllGrid');
   const countEl = document.getElementById('reviewsAllCount');
-  if(countEl) countEl.textContent = `${REVIEWS_ALL_SORTED.length} รูป`;
-  grid.innerHTML = REVIEWS_ALL_SORTED.map((src, i) => `
+  if(!grid) return;
+  if(countEl) countEl.textContent = REVIEWS_ALL_SORTED.length.toLocaleString('en-US');
+  const n = rvpMQ.matches ? 4 : 2;
+  const cols = Array.from({ length: n }, () => []);
+  REVIEWS_ALL_SORTED.forEach((src, i) => {
+    cols[i % n].push(`
     <div class="review-grid-photo" onclick="openReviewLightbox(REVIEWS_ALL_SORTED, ${i})">
-      <img src="${src}" alt="รีวิวจากลูกค้า" width="400" height="400" loading="lazy" decoding="async" onerror="this.closest('.review-grid-photo').style.display='none'">${reviewGridTag(src)}
-    </div>`).join('');
+      <img src="${src}" alt="รีวิวจากลูกค้า" loading="lazy" decoding="async" onload="rvpFit(this)" onerror="this.closest('.review-grid-photo').style.display='none'">${reviewGridTag(src)}
+    </div>`);
+  });
+  grid.innerHTML = cols.map(c => `<div class="rvp-col">${c.join('')}</div>`).join('');
 }
 function openReviewsAll(){
   if(!REVIEWS_ALL_SORTED.length) return;
+  const page = document.getElementById('reviewsPage');
+  if(!page || page.classList.contains('open')) return;
   stopReviewAutoScroll();
   renderReviewsAllGrid();
-  document.getElementById('reviewsAllOverlay').classList.add('show');
-  document.getElementById('reviewsAllModal').classList.add('open');
+  page.classList.add('open');
+  const sc = document.getElementById('reviewsPageScroll');
+  if(sc) sc.scrollTop = 0;
+  document.documentElement.classList.add('rv-open'); // ล็อกการเลื่อนของหน้าด้านหลัง (ต้องล็อกที่ <html> เหมือนหน้าสินค้า)
+  history.pushState({ reviewsPage:true }, '', '#reviews');
 }
-function closeReviewsAll(){
-  document.getElementById('reviewsAllOverlay').classList.remove('show');
-  document.getElementById('reviewsAllModal').classList.remove('open');
+function closeReviewsAll(fromPopState){
+  const page = document.getElementById('reviewsPage');
+  if(!page || !page.classList.contains('open')) return;
+  page.classList.remove('open');
+  document.documentElement.classList.remove('rv-open');
+  if(fromPopState !== true && history.state && history.state.reviewsPage){
+    history.back();
+  }
   startReviewAutoScroll();
 }
+window.addEventListener('popstate', function(){
+  const page = document.getElementById('reviewsPage');
+  if(page && page.classList.contains('open') && !(history.state && history.state.reviewsPage)){
+    closeReviewsAll(true);
+  }
+});
+rvpMQ.addEventListener('change', function(){
+  const page = document.getElementById('reviewsPage');
+  if(page && page.classList.contains('open')) renderReviewsAllGrid();
+});
 
 /* ---------- Lightbox: ดูรูปเต็มจอ เลื่อนซ้าย-ขวาดูรูปถัดไปได้โดยไม่ต้องปิด ----------
    เปิดได้จากทั้งแถบพรีวิวหน้าแรก (REVIEWS) และ grid ดูทั้งหมด (REVIEWS_ALL_SORTED)
@@ -4203,7 +4239,7 @@ function closeReviewLightbox(){
   document.getElementById('reviewLightbox').classList.remove('open');
   // ถ้าปิด lightbox แล้วยังอยู่ในหน้าต่าง "ดูรีวิวทั้งหมด" ไม่ต้องเลื่อนอัตโนมัติต่อ
   // (openReviewsAll ได้ stopReviewAutoScroll ไว้แล้ว, closeReviewsAll จะ start ให้เองตอนปิดจริง)
-  if(!document.getElementById('reviewsAllModal').classList.contains('open')){
+  if(!document.getElementById('reviewsPage').classList.contains('open')){
     startReviewAutoScroll();
   }
 }
@@ -4229,7 +4265,8 @@ document.addEventListener('keydown', function(e){
   const lightboxOpen = document.getElementById('reviewLightbox').classList.contains('open');
   if(e.key === 'Escape'){
     if(lightboxOpen){ closeReviewLightbox(); return; }
-    if(document.getElementById('reviewsAllModal').classList.contains('open')){ closeReviewsAll(); return; }
+    // หน้าสินค้าเปิดทับหน้ารีวิวอยู่ → Esc ปิดแค่หน้าสินค้า (ตัวดักของหน้าสินค้าทำงานเอง)
+    if(document.getElementById('reviewsPage').classList.contains('open') && !document.getElementById('productModal').classList.contains('open')){ closeReviewsAll(); return; }
   }
   if(lightboxOpen){
     if(e.key === 'ArrowLeft') navReviewLightbox(-1);
@@ -4657,7 +4694,7 @@ function dtRvCanSwap(){
   if(!dtRvDesktop() || document.hidden || dtRvHover) return false;
   if(document.documentElement.classList.contains('no-anim') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
   const open = id => { const e = document.getElementById(id); return !!(e && e.classList.contains('open')); };
-  return !(open('reviewLightbox') || open('reviewsAllModal'));
+  return !(open('reviewLightbox') || open('reviewsPage'));
 }
 function dtRvPickNext(){
   const len = REVIEWS.length;

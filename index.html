@@ -220,16 +220,50 @@
 <!-- ============================================================
      3. หน้าต่างลอย: รีวิวทั้งหมด · popup โปรโมชัน · lightbox รูปรีวิว
      ============================================================ -->
-<div class="overlay" id="reviewsAllOverlay" onclick="closeReviewsAll()"></div>
-<div class="reviews-all-modal" id="reviewsAllModal">
-  <span class="sheet-handle" aria-hidden="true"></span>
-  <button class="modal-close" onclick="closeReviewsAll()" aria-label="ปิด">✕</button>
-  <div class="reviews-all-head">
-    <h4>รีวิวจากลูกค้าทั้งหมด</h4>
-    <span id="reviewsAllCount"></span>
-  </div>
-  <div class="reviews-all-body">
-    <div class="reviews-all-grid" id="reviewsAllGrid"></div>
+<!-- ============================================================
+     หน้ารีวิวจากลูกค้า (เต็มจอ แทน popup เดิม) — Customer Experience & Trust
+     เปิดด้วย openReviewsAll() · ปิดด้วย closeReviewsAll() · ปุ่มย้อนกลับของเครื่องใช้ได้ (#reviews)
+     ลบบล็อกนี้ + บล็อก "หน้ารีวิวจากลูกค้า (เต็มจอ)" ใน style.css + ฟังก์ชัน openReviewsAll/closeReviewsAll ใน script.js เพื่อย้อนกลับ
+     ============================================================ -->
+<div class="reviews-page" id="reviewsPage" role="dialog" aria-modal="true" aria-labelledby="rvpTitle">
+  <div class="rvp-scroll" id="reviewsPageScroll">
+    <div class="rvp-topbar">
+      <button type="button" class="rvp-back" onclick="closeReviewsAll()"><span aria-hidden="true">←</span> กลับไปเลือกสินค้า</button>
+      <a class="rvp-chat" href="https://m.me/S.Flower.Bloom44" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg> ทักแชตเลย</a>
+    </div>
+    <header class="rvp-head">
+      <h2 id="rvpTitle">รีวิวจากลูกค้าของ S.Flower Bloom</h2>
+      <p class="rvp-crumbs">หน้าแรก » รีวิวลูกค้า</p>
+      <p class="rvp-intro">ทุกภาพคือช่อดอกไม้ที่ลูกค้าได้รับไปแล้วจริง ขอบคุณทุกคนที่ไว้วางใจ และแบ่งปันภาพประทับใจกลับมาให้ร้านค่ะ</p>
+    </header>
+    <section class="rvp-stat">
+      <div class="rvp-stat-card">
+        <svg class="ic" aria-hidden="true"><use href="#i-flower"/></svg>
+        <b id="reviewsAllCount">0</b>
+        <span>รูปรีวิวจากลูกค้าจริง</span>
+      </div>
+    </section>
+    <section class="rvp-gallery" aria-label="ภาพรีวิวจากลูกค้า">
+      <h3>ภาพรีวิวจากลูกค้า</h3>
+      <i class="rvp-ul" aria-hidden="true"></i>
+      <div class="rvp-masonry" id="reviewsAllGrid"></div>
+    </section>
+    <section class="rvp-trust" aria-label="ความมั่นใจในการสั่งซื้อ">
+      <ul class="rvp-trust-list">
+        <li><span class="rvp-trust-ic" aria-hidden="true"><svg class="ic"><use href="#i-flower"/></svg></span><div><b>ทำตามออเดอร์</b><small>ใช้เวลาทำประมาณ 3–5 วัน</small></div></li>
+        <li><span class="rvp-trust-ic" aria-hidden="true"><svg class="ic"><use href="#i-package"/></svg></span><div><b>ส่งพัสดุ EMS</b><small>ผ่านไปรษณีย์ไทย แพ็กอย่างรัดกุม</small></div></li>
+        <li><span class="rvp-trust-ic" aria-hidden="true"><svg class="ic"><use href="#i-pin"/></svg></span><div><b>นัดรับได้</b><small>ในตัวเมืองนครสวรรค์ และอำเภอพยุหะคีรี</small></div></li>
+        <li><span class="rvp-trust-ic" aria-hidden="true"><svg class="ic"><use href="#i-truck"/></svg></span><div><b>ลูกค้านครสวรรค์ส่งฟรี</b><small>เมื่อสั่งซื้อ <span class="js-free-min">399</span> บาทขึ้นไป</small></div></li>
+      </ul>
+    </section>
+    <section class="rvp-cta">
+      <div class="rvp-cta-card">
+        <h3>อยากได้ช่อแบบนี้บ้างไหม?</h3>
+        <p>ทักแชตเพจ S.Flower Bloom แล้วบอกโอกาสและสีที่ชอบ ทางร้านทำตามออเดอร์ให้ค่ะ</p>
+        <a class="rvp-cta-btn" href="https://m.me/S.Flower.Bloom44" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg> ทักแชตเลย</a>
+      </div>
+    </section>
+    <footer class="rvp-foot">© S.Flower Bloom</footer>
   </div>
 </div>
 <!-- Promo popup: opens automatically on page load -->
