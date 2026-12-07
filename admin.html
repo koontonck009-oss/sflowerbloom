@@ -249,7 +249,7 @@
   </div>
 </div>
 
-<!-- ตั้งค่าร้าน: ซ่อนราคา / ปิดระบบสั่งทำ / ยอดนัดรับฟรี (สวิตช์มีผลทันทีหลังยืนยัน) -->
+<!-- ตั้งค่าร้าน: ซ่อนราคา / ปิดระบบสั่งทำ / ธีมคริสมาส / ธีมวาเลนไทน์ / ยอดนัดรับฟรี (สวิตช์มีผลทันทีหลังยืนยัน) -->
 <div class="confirm-scrim" id="settingsScrim" hidden>
   <div class="vm-card om-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <h3 class="vm-title" id="settingsTitle">ตั้งค่าร้าน</h3>
@@ -268,6 +268,20 @@
             <details class="ss-more" open><summary>รายละเอียด</summary><span id="orderSwitchHint">กำลังตรวจสอบสถานะ…</span></details>
           </div>
           <button type="button" class="switch" id="closeOrdersBtn" role="switch" aria-checked="false" aria-label="ปิดระบบสั่งทำและตะกร้า" disabled><i></i></button>
+        </div>
+        <div class="ss-row price-switch" id="festivalXmasSwitch">
+          <div class="ps-text">
+            <b>ธีมคริสมาส</b>
+            <details class="ss-more" open><summary>รายละเอียด</summary><span id="festivalXmasHint">กำลังตรวจสอบสถานะ…</span></details>
+          </div>
+          <button type="button" class="switch" id="festivalXmasBtn" role="switch" aria-checked="false" aria-label="ธีมคริสมาสบนหน้าร้าน" disabled><i></i></button>
+        </div>
+        <div class="ss-row price-switch" id="festivalValSwitch">
+          <div class="ps-text">
+            <b>ธีมวาเลนไทน์</b>
+            <details class="ss-more" open><summary>รายละเอียด</summary><span id="festivalValHint">กำลังตรวจสอบสถานะ…</span></details>
+          </div>
+          <button type="button" class="switch" id="festivalValBtn" role="switch" aria-checked="false" aria-label="ธีมวาเลนไทน์บนหน้าร้าน" disabled><i></i></button>
         </div>
         <div class="ss-row price-switch" id="freeMinBox">
           <div class="ps-text">

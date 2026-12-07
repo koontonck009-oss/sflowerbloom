@@ -350,7 +350,9 @@ async function loadCatalog(){
       freePickupMin = DEFAULT_FREE_PICKUP_MIN;
       applyShopOptions(null);
     }
+    festivalMode = (siteCfgSaved && FESTIVAL_INFO[siteCfgSaved.festival]) ? siteCfgSaved.festival : '';
     applyPricesHiddenUI(true);
+    applyFestivalUI(true);
     applyFreeMinUI(true);
     setSaveState(catalog.length ? 'ข้อมูลตรงกับหน้าร้านแล้ว' : 'ยังไม่มีสินค้าในระบบ');
     renderList();
@@ -467,6 +469,67 @@ async function toggleOrdersClosed(){
     setSaveState('บันทึกไม่สำเร็จ', 'is-error');
     toast(err.code === 'permission-denied'
       ? 'บันทึกไม่ได้: นโยบายความปลอดภัย (RLS) ของ Supabase ยังไม่อนุญาตให้เพิ่มช่อง orderClosed'
+      : 'บันทึกไม่สำเร็จ: ' + (err.code || err.message), true);
+    console.error(err);
+  }
+}
+
+/* ───────────────── สวิตช์ธีมตามเทศกาล: ธีมคริสมาส / ธีมวาเลนไทน์ (แยกกัน เปิดได้ทีละธีม) ─────────────────
+   เก็บใน siteJson.festival = 'christmas' | 'valentine' (ไม่มีค่า = ปิดทั้งคู่) · ไม่มีการขึ้นตามวันที่ ร้านต้องกดปิดเองเมื่อหมดเทศกาล
+   ใช้ช่อง siteJson ร่วมกับ "แต่งหน้าร้าน" จึงรวมค่าเดิมเข้าไปด้วยทุกครั้งที่บันทึก */
+
+const FESTIVAL_INFO = {
+  christmas: { btn:'festivalXmasBtn', row:'festivalXmasSwitch', hint:'festivalXmasHint', name:'ธีมคริสมาส', look:'แดงเบอร์รี่ · เขียวสน มีหิมะลอย' },
+  valentine: { btn:'festivalValBtn',  row:'festivalValSwitch',  hint:'festivalValHint',  name:'ธีมวาเลนไทน์', look:'ชมพูกุหลาบ มีหัวใจลอย' }
+};
+let festivalMode = '';   // '' = ปิด · 'christmas' · 'valentine'
+
+function applyFestivalUI(ready){
+  Object.keys(FESTIVAL_INFO).forEach(k => {
+    const f = FESTIVAL_INFO[k], btn = $(f.btn);
+    if(!btn) return;
+    const on = festivalMode === k;
+    btn.setAttribute('aria-checked', String(on));
+    if(ready) btn.disabled = false;
+    $(f.hint).textContent = on
+      ? `เปิดอยู่ — หน้าร้านขึ้น${f.name}ทุกวัน (${f.look}) จนกว่าจะกดปิด`
+      : 'ปิดอยู่';
+  });
+}
+
+async function toggleFestival(kind){
+  const f = FESTIVAL_INFO[kind];
+  const next = festivalMode === kind ? '' : kind;
+  const other = kind === 'christmas' ? FESTIVAL_INFO.valentine : FESTIVAL_INFO.christmas;
+  const swap = next && festivalMode && festivalMode !== kind;
+  const ok = await askConfirm(
+    next ? `เปิด${f.name}?` : `ปิด${f.name}?`,
+    next
+      ? `หน้าร้านจะขึ้น${f.name}ทันที ลูกค้าเห็นตั้งแต่โหลดหน้าใหม่ และขึ้นทุกวันจนกว่าจะกดปิด` + (swap ? ` (${other.name}ที่เปิดอยู่จะถูกปิดให้)` : '')
+      : `หน้าร้านกลับเป็นหน้าตาปกติ ลูกค้าที่เปิดหน้าค้างไว้จะเห็นการเปลี่ยนเมื่อโหลดหน้าใหม่`,
+    next ? 'เปิดธีม' : 'ปิดธีม'
+  );
+  if(!ok) return;
+  const btns = Object.keys(FESTIVAL_INFO).map(k => $(FESTIVAL_INFO[k].btn));
+  btns.forEach(b => { b.disabled = true; });
+  const cfg = Object.assign({}, siteCfgSaved || {});   // รวมค่า "แต่งหน้าร้าน" เดิมไว้ ไม่ให้หาย
+  if(next) cfg.festival = next; else delete cfg.festival;
+  setSaveState('กำลังบันทึก…', 'is-saving');
+  try{
+    await dataSetDoc('catalog', {
+      siteJson: JSON.stringify(cfg),
+      siteUpdatedAt: new Date().toISOString()
+    }, { merge: true });
+    siteCfgSaved = cfg;
+    festivalMode = next;
+    applyFestivalUI(true);
+    setSaveState('บันทึกแล้ว · หน้าร้านอัปเดตทันที');
+    toast(next ? `เปิด${f.name}แล้ว` : `ปิด${f.name}แล้ว`);
+  } catch(err){
+    btns.forEach(b => { b.disabled = false; });
+    setSaveState('บันทึกไม่สำเร็จ', 'is-error');
+    toast(err.code === 'permission-denied'
+      ? 'บันทึกไม่ได้: นโยบายความปลอดภัย (RLS) ของ Supabase ยังไม่อนุญาตให้เพิ่มช่อง siteJson / siteUpdatedAt'
       : 'บันทึกไม่สำเร็จ: ' + (err.code || err.message), true);
     console.error(err);
   }
@@ -5135,6 +5198,8 @@ $('catChips').addEventListener('click', e => {
 $('addBtn').addEventListener('click', () => openEditor(-1));
 $('hidePricesBtn').addEventListener('click', togglePricesHidden);
 $('closeOrdersBtn').addEventListener('click', toggleOrdersClosed);
+$('festivalXmasBtn').addEventListener('click', () => toggleFestival('christmas'));
+$('festivalValBtn').addEventListener('click', () => toggleFestival('valentine'));
 $('freeMinSaveBtn').addEventListener('click', saveFreeMin);
 $('freeMinInput').addEventListener('keydown', e => { if(e.key === 'Enter') saveFreeMin(); });
 $('catalogBtn').addEventListener('click', () => {
@@ -5797,6 +5862,7 @@ function siteClean(c){
   if(c.logo) out.logo = c.logo;
   if(String(c.footer || '').trim()) out.footer = String(c.footer).trim();
   if(c.theme.main.toLowerCase() !== SITE_DEFAULT_COLOR.toLowerCase()) out.theme = { main: c.theme.main.toUpperCase(), vars: siteDerivePalette(c.theme.main) };
+  if(siteCfgSaved && FESTIVAL_INFO[siteCfgSaved.festival]) out.festival = siteCfgSaved.festival;   // สวิตช์ธีมตามเทศกาล (ตั้งในหน้าต่างตั้งค่าร้าน) ต้องไม่หายตอนบันทึกแต่งหน้าร้าน
   out.popup = { on: c.popup.on !== false, slides: c.popup.slides.map(b => ({ src: b.src, on: b.on !== false })) };
   out.reviews = { on: c.reviews.on !== false, title: String(c.reviews.title || '').trim() };
   out.faq = {

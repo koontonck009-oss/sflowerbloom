@@ -3491,3 +3491,113 @@ html.pd-open, html.pd-open body{overflow:hidden;}
   }
   .jump-tiles .jump-tile-label{font-size:13px; line-height:1.2;}
 }
+
+/* ==================== ธีมตามเทศกาล (คริสมาส / วาเลนไทน์) ==================== */
+/* =========================================================
+   ธีมตามเทศกาล — ใช้งานเมื่อ <html> มี data-theme (script.js บล็อก "ธีมตามเทศกาล" เป็นคนใส่ให้ตามวันที่)
+   · ไม่มี data-theme = ไม่มีกฎไหนในไฟล์นี้ทำงาน หน้าตาเว็บเหมือนเดิมทุกอย่าง
+   · เปลี่ยนสีผ่านตัวแปรชุดเดียวกับ style.css (--sage, --rose-dark, --tint-* ฯลฯ) จึงตามไปทุกปุ่ม/แท็บ/หัวข้อเอง
+   · --price-color (สีราคา) เปลี่ยนตามสีหลักของแต่ละธีมแล้ว · ไม่ต้องการให้ราคาเปลี่ยน ให้ลบบรรทัด --price-color ในธีมนั้น
+   · เปิด/ปิดได้ที่หลังบ้าน: ตั้งค่าร้าน › ธีมตามเทศกาล
+   · เพิ่มเทศกาลใหม่: คัดลอกบล็อกธีมหนึ่งชุด เปลี่ยนชื่อ + สี + --theme-greeting แล้วเพิ่มช่วงวันที่ใน FESTIVALS (script.js)
+   ========================================================= */
+
+/* ---------- ชั้นบนสุดของอนุภาค (หิมะ/หัวใจ) — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด ---------- */
+.sfb-fx{position:fixed; left:0; top:0; pointer-events:none; z-index:900;}
+
+/* =========================================================
+   คริสมาส — แดงเบอร์รี่ · เขียวสน · ทองอ่อน บนพื้นขาว
+   ========================================================= */
+html[data-theme="christmas"]{
+  --theme-greeting:"Merry Christmas";
+  --theme-accent:#2F7D5B;                 /* เขียวสน */
+  --price-color:#B3202E;                  /* สีราคา ตามสีหลักของธีม */
+  --sage:#B3202E;                         /* สีหลัก: ปุ่ม แท็บที่เลือก สวิตช์ (ขาวบนสีนี้ ≈6.6:1) */
+  --sage-rgb:179,32,46;
+  --sage-light:#D6455A;
+  --sage-dark:#8F1726;
+  --rose:#D6455A;
+  --rose-dark:#B3202E;                    /* ลิงก์ ข้อความเน้น ชื่อร้าน */
+  --leaf:#2F7D5B;
+  --gold:#D9A93A;
+  --gold-line:rgba(217,169,58,0.55);
+  --cream:#FFF5F1;
+  --tint-1:#FFF6F3;
+  --tint-2:#F9D9D5;
+  --tint-3:#FDE8E4;
+  --tint-4:#F7D2CC;
+  --peach:#F9D9D5;
+  --line:#F0DAD6;
+}
+
+/* ---------- แบนเนอร์ ---------- */
+html[data-theme="christmas"] .hero-row #dtHero:not([hidden]){background:#FCEFEA;}
+@media (min-width:860px){
+  html[data-theme="christmas"] .hero-row .dt-hero:not([hidden]){background:linear-gradient(180deg, #FDEFEA 0%, #F9DCD6 100%);}
+}
+
+/* =========================================================
+   วาเลนไทน์ — กุหลาบแดงอมชมพู · บลัช
+   ========================================================= */
+html[data-theme="valentine"]{
+  --theme-greeting:"Happy Valentine’s Day";
+  --theme-accent:#D81B60;
+  --price-color:#D81B60;                  /* สีราคา ตามสีหลักของธีม */
+  --sage:#D81B60;                         /* ขาวบนสีนี้ ≈4.9:1 */
+  --sage-rgb:216,27,96;
+  --sage-light:#EC5A8C;
+  --sage-dark:#AD1457;
+  --rose:#EC5A8C;
+  --rose-dark:#D81B60;
+  --cream:#FFEFF4;
+  --tint-1:#FFF2F6;
+  --tint-2:#FFD3E1;
+  --tint-3:#FFE3EC;
+  --tint-4:#FFCCDD;
+  --peach:#FFD3E1;
+  --line:#F6D8E2;
+}
+html[data-theme="valentine"] .hero-row #dtHero:not([hidden]){background:#FFEAF1;}
+@media (min-width:860px){
+  html[data-theme="valentine"] .hero-row .dt-hero:not([hidden]){background:linear-gradient(180deg, #FFEAF1 0%, #FFD3E1 100%);}
+}
+
+/* =========================================================
+   ส่วนตกแต่งที่ใช้ร่วมกันทุกธีม
+   ========================================================= */
+
+/* ป้ายทักทายเหนือหัวข้อแบนเนอร์ ("Merry Christmas" / "Happy Valentine’s Day") */
+html[data-theme] #dtHero .dt-hero-title::before{
+  content:var(--theme-greeting);
+  display:block; width:max-content; max-width:100%;
+  margin:0 auto 10px; padding:2px 12px 3px; border-radius:999px;
+  background:var(--theme-accent); color:#fff;
+  font-family:'Kanit',sans-serif; font-weight:400; font-size:14px; line-height:1.4; letter-spacing:.02em; white-space:nowrap;
+}
+
+/* เส้นลายริบบิ้นตามขอบล่างของแบนเนอร์ (ถูกตัดตามมุมมนของแบนเนอร์มือถือเอง) */
+html[data-theme] #dtHero::after{
+  content:""; position:absolute; left:0; right:0; bottom:0; height:5px; z-index:8; pointer-events:none;
+}
+html[data-theme="christmas"] #dtHero::after{
+  background:repeating-linear-gradient(135deg, #B3202E 0 9px, #FFFFFF 9px 18px);
+}
+html[data-theme="valentine"] #dtHero::after{
+  background:repeating-linear-gradient(135deg, #D81B60 0 9px, #FFC2D6 9px 18px);
+}
+
+/* มือถือ: ป้ายเล็กลง อยู่กลางตามข้อความแบนเนอร์ + เส้นริบบิ้นบางๆ ใต้แถบบน */
+@media (max-width:859px){
+  html[data-theme] #dtHero .dt-hero-title::before{
+    margin:0 auto 6px; padding:1px 9px 2px; font-size:10.5px;
+  }
+  html[data-theme] #searchCartBar::after{
+    content:""; position:absolute; left:0; right:0; bottom:0; height:3px; pointer-events:none;
+  }
+  html[data-theme="christmas"] #searchCartBar::after{
+    background:repeating-linear-gradient(135deg, #B3202E 0 7px, #FFFFFF 7px 14px);
+  }
+  html[data-theme="valentine"] #searchCartBar::after{
+    background:repeating-linear-gradient(135deg, #D81B60 0 7px, #FFC2D6 7px 14px);
+  }
+}

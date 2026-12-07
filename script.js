@@ -48,6 +48,134 @@ let _siteReadyRes; const SITE_READY = new Promise(r => { _siteReadyRes = r; }); 
 const PRICE_ASK_SHORT = 'สอบถามราคาทางเพจ';
 const PRICE_LOADING_SHORT = 'กำลังโหลดราคา…';
 let PRICES_PENDING = false;   // true = ยังไม่รู้สถานะราคาจาก Supabase (โหลดไม่ทัน/เน็ตช้า) — ยังซ่อนราคาไว้เหมือนเดิม แต่โชว์ว่า "กำลังโหลดราคา…" แทนข้อความให้ไปถามเพจ
+
+/* ---------- ธีมตามเทศกาล (คริสมาส / วาเลนไทน์) ----------
+   ร้านเปิด/ปิดเองที่หลังบ้าน: ตั้งค่าร้าน › ธีมคริสมาส / ธีมวาเลนไทน์ (เก็บเป็น siteJson.festival = 'christmas' | 'valentine' · ไม่มีค่า = ปิด)
+   ขึ้นธีมได้ทีละอย่าง · ไม่มีการขึ้นตามวันที่ ต้องกดปิดเองเมื่อหมดเทศกาล · หน้าตาของแต่ละธีมอยู่ท้ายไฟล์ style.css (html[data-theme="…"])
+   ลองดูเฉพาะแท็บตัวเอง (ลูกค้าไม่เห็น): เติม ?theme=christmas หรือ ?theme=valentine ท้ายลิงก์ · ปิด: ?theme=off (จำไว้ตลอดที่เปิดแท็บนั้น) */
+const FESTIVALS = {
+  christmas: { particle:'snow'  },
+  valentine: { particle:'heart' }
+};
+let festivalMode = '';       // ธีมที่หลังบ้านเปิดไว้ ('' = ไม่มี) · จำค่าล่าสุดในเครื่องลูกค้า กันหน้าแวบก่อนโหลดข้อมูลเสร็จ
+try{
+  const c = localStorage.getItem('sfbFest');
+  if(c && FESTIVALS[c]) festivalMode = c;
+  localStorage.removeItem('sfbFestOff');   // คีย์ของเวอร์ชันก่อน (สวิตช์เดียว) เลิกใช้แล้ว
+}catch(_){}
+let festivalCur = '';
+const festivalFx = { cv:null, raf:0, rt:0, onResize:null, onVis:null };
+function festivalPick(){
+  let q = '';
+  try{
+    q = new URLSearchParams(location.search).get('theme') || '';
+    if(q) sessionStorage.setItem('sfbTheme', q); else q = sessionStorage.getItem('sfbTheme') || '';
+  }catch(_){}
+  if(q === 'off' || q === 'none') return '';
+  if(q && FESTIVALS[q]) return q;
+  return festivalMode;
+}
+function festivalFxStop(){
+  const f = festivalFx;
+  if(f.raf){ cancelAnimationFrame(f.raf); f.raf = 0; }
+  clearTimeout(f.rt);
+  if(f.onResize){ window.removeEventListener('resize', f.onResize); f.onResize = null; }
+  if(f.onVis){ document.removeEventListener('visibilitychange', f.onVis); f.onVis = null; }
+  if(f.cv && f.cv.parentNode) f.cv.parentNode.removeChild(f.cv);
+  f.cv = null;
+}
+// อนุภาคลอยลง/ลอยขึ้น (หิมะ / หัวใจ) — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด
+function festivalFxStart(kind){
+  if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; // เครื่องตั้งลดแอนิเมชัน → ไม่ขยับ
+  const f = festivalFx;
+  const cv = document.createElement('canvas');
+  cv.className = 'sfb-fx';
+  cv.setAttribute('aria-hidden', 'true');
+  const cx = cv.getContext('2d');
+  if(!cx) return;
+  document.body.appendChild(cv);
+  f.cv = cv;
+  const big = kind === 'heart';
+  let W = 0, H = 0, dpr = 1, items = [], last = 0;
+  function size(){
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function make(initial){
+    return {
+      x: Math.random() * W,
+      y: initial ? Math.random() * H : (big ? H + 20 : -10),
+      r: big ? 6 + Math.random() * 9 : 1.6 + Math.random() * 2.8,
+      v: big ? 12 + Math.random() * 16 : 14 + Math.random() * 22,       // px/วินาที
+      ph: Math.random() * 6.28, sw: 8 + Math.random() * 16,             // แกว่งซ้ายขวา
+      a: big ? 0.25 + Math.random() * 0.3 : 0.55 + Math.random() * 0.35
+    };
+  }
+  function reset(){
+    size();
+    const n = W < 860 ? (big ? 12 : 26) : (big ? 18 : 46);
+    items = [];
+    for(let i = 0; i < n; i++) items.push(make(true));
+  }
+  function heart(x, y, s){
+    cx.beginPath();
+    cx.moveTo(x, y + s * .3);
+    cx.bezierCurveTo(x, y, x - s * .5, y, x - s * .5, y + s * .3);
+    cx.bezierCurveTo(x - s * .5, y + s * .6, x, y + s * .8, x, y + s);
+    cx.bezierCurveTo(x, y + s * .8, x + s * .5, y + s * .6, x + s * .5, y + s * .3);
+    cx.bezierCurveTo(x + s * .5, y, x, y, x, y + s * .3);
+    cx.fill();
+  }
+  function frame(t){
+    f.raf = requestAnimationFrame(frame);
+    const dt = last ? Math.min((t - last) / 1000, 0.05) : 0.016; last = t;
+    cx.clearRect(0, 0, W, H);
+    for(let i = 0; i < items.length; i++){
+      let p = items[i];
+      p.ph += dt * 0.9;
+      p.x += Math.sin(p.ph) * p.sw * dt;
+      p.y += (big ? -p.v : p.v) * dt;
+      if(big ? p.y < -30 : p.y > H + 10){ items[i] = p = make(false); }
+      if(big){
+        cx.fillStyle = 'rgba(232,67,122,' + p.a + ')';
+        heart(p.x, p.y, p.r * 2);
+      }else{
+        // หิมะสีฟ้าน้ำแข็งอ่อน + ขอบบางๆ ให้เห็นบนพื้นขาว
+        cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832);
+        cx.fillStyle = 'rgba(214,232,248,' + p.a + ')'; cx.fill();
+        cx.lineWidth = 0.8; cx.strokeStyle = 'rgba(140,178,212,' + (p.a * 0.7) + ')'; cx.stroke();
+      }
+    }
+  }
+  function run(){ if(!f.raf){ last = 0; f.raf = requestAnimationFrame(frame); } }
+  function stop(){ if(f.raf){ cancelAnimationFrame(f.raf); f.raf = 0; } }
+  reset(); run();
+  f.onVis = () => { document.hidden ? stop() : run(); };
+  f.onResize = () => { clearTimeout(f.rt); f.rt = setTimeout(reset, 200); };
+  document.addEventListener('visibilitychange', f.onVis);
+  window.addEventListener('resize', f.onResize);
+}
+function festivalApply(){
+  const t = festivalPick();
+  if(t === festivalCur) return;
+  festivalCur = t;
+  festivalFxStop();
+  const root = document.documentElement;
+  if(!t){ root.removeAttribute('data-theme'); return; }
+  root.setAttribute('data-theme', t);
+  festivalFxStart(FESTIVALS[t].particle);
+}
+// เรียกหลังโหลดค่าจาก Supabase: อ่านสวิตช์จากหลังบ้านแล้วใช้ทันที
+function festivalFromCloud(){
+  const m = SITE_CFG && SITE_CFG.festival;
+  festivalMode = (typeof m === 'string' && FESTIVALS[m]) ? m : '';
+  try{ if(festivalMode) localStorage.setItem('sfbFest', festivalMode); else localStorage.removeItem('sfbFest'); }catch(_){}
+  festivalApply();
+}
+festivalApply();
 function setPricesPending(v){
   PRICES_PENDING = !!v;
   document.documentElement.classList.toggle('prices-pending', PRICES_PENDING);
@@ -3709,6 +3837,7 @@ async function fetchProductsFromSupabase(){
   }catch(_){ REVIEW_TAGS = {}; REVIEW_HIDDEN = new Set(); }
   SITE_CFG = null;
   try{ if(typeof data.siteJson === 'string'){ const s = JSON.parse(data.siteJson); if(s && typeof s === 'object') SITE_CFG = s; } }catch(_){ SITE_CFG = null; }
+  festivalFromCloud();
   cloudStamp = String(data.updatedAt || '') + '|' + cloudHidePrices + '|' + cloudOrderClosed + '|' + cloudFreePickupMin + '|' + String(data.optionsUpdatedAt || '') + '|' + String(data.reviewsUpdatedAt || '') + '|' + String(data.siteUpdatedAt || '');
   const list = typeof data.json === 'string' ? JSON.parse(data.json) : data.list;
   return (Array.isArray(list) && list.length) ? list : null;

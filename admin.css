@@ -804,6 +804,7 @@ body{ background:var(--bg); color:var(--ink); }
   background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); transition:transform .18s ease;
 }
 .switch[aria-checked="true"]{ background:var(--warn); }
+#festivalXmasBtn[aria-checked="true"], #festivalValBtn[aria-checked="true"]{ background:var(--ok); }  /* ธีมตามเทศกาล: เปิด = เขียว ไม่ใช่สถานะเตือนเหมือนสวิตช์ซ่อนราคา */
 .switch[aria-checked="true"] i{ transform:translateX(22px); }
 .switch:disabled{ opacity:.55; cursor:default; }
 .switch:focus-visible{ outline:3px solid rgba(246,33,136,.35); outline-offset:2px; }
