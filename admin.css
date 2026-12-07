@@ -1003,7 +1003,7 @@ body.vm-chip-dragging, body.vm-chip-dragging *{ cursor:grabbing !important; user
 
 /* ───────── หน้าต่างจัดการหมวดหมู่ / ชนิดดอกไม้ / ขนาด ───────── */
 .om-card{ width:min(560px,100%); }
-.om-tabs{ display:flex; gap:4px; padding:0 24px; border-bottom:1px solid var(--line); overflow-x:auto; white-space:nowrap; scrollbar-width:thin; }
+.om-tabs{ display:flex; flex:0 0 auto; gap:4px; padding:0 24px; border-bottom:1px solid var(--line); overflow-x:auto; white-space:nowrap; scrollbar-width:thin; }   /* flex:0 0 auto = ห้ามแท็บหดจนสูง 0 เมื่อรายการข้างล่างยาว */
 .om-tabs .om-tab{ flex:0 0 auto; }
 .om-tab{ font:inherit; font-size:14.5px; font-weight:600; padding:12px 14px; border:0; background:none; color:var(--ink-2); cursor:pointer; border-bottom:3px solid transparent; margin-bottom:-1px; }
 .om-tab:hover{ color:var(--ink); }
