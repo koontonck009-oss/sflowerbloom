@@ -4344,6 +4344,7 @@ function openProductFromReview(id){
    แกลเลอรีแบ่งเป็น 4 คอลัมน์ (คอม) / 2 คอลัมน์ (มือถือ) รูปคงสัดส่วนจริง แจกรูปวนทีละคอลัมน์เพื่อให้ความสูงใกล้เคียงกัน */
 const rvpMQ = window.matchMedia('(min-width:860px)');
 function rvpFit(img){
+  if(img) img.classList.add('rvp-ld'); // รูปโหลดเสร็จแล้ว → ให้อนิเมชั่นเบลอ→ชัดทำงาน (ดู rvpAnim ด้านล่าง)
   // ตั้งสัดส่วนกรอบตามรูปจริง (จำกัด 0.6–1.6 กันรูปสูง/แบนเกินไป) — ก่อนโหลดเสร็จใช้ 4:5 กันหน้ากระโดด
   if(!img || !img.naturalWidth || !img.naturalHeight) return;
   const r = Math.min(1.6, Math.max(0.6, img.naturalWidth / img.naturalHeight));
@@ -4353,7 +4354,8 @@ function renderReviewsAllGrid(){
   const grid = document.getElementById('reviewsAllGrid');
   const countEl = document.getElementById('reviewsAllCount');
   if(!grid) return;
-  if(countEl) countEl.textContent = REVIEWS_ALL_SORTED.length.toLocaleString('en-US');
+  // ระหว่างเล่นอนิเมชั่นเปิดหน้า ตัวเลขเริ่มที่ 0 แล้ว rvpCountUp() นับขึ้นให้เอง
+  if(countEl) countEl.textContent = (rvpAnim.on && !rvpAnim.counted) ? '0' : REVIEWS_ALL_SORTED.length.toLocaleString('en-US');
   const n = rvpMQ.matches ? 4 : 2;
   const cols = Array.from({ length: n }, () => []);
   REVIEWS_ALL_SORTED.forEach((src, i) => {
@@ -4363,12 +4365,102 @@ function renderReviewsAllGrid(){
     </div>`);
   });
   grid.innerHTML = cols.map(c => `<div class="rvp-col">${c.join('')}</div>`).join('');
+  if(rvpAnim.on) rvpRegister(grid.querySelectorAll('.review-grid-photo'));
+}
+
+/* ---------- อนิเมชั่นหน้ารีวิว (แบบเรียบหรู · ใช้ได้ทั้งมือถือและคอม) ----------
+   ใส่ class .rvp-anim ให้ #reviewsPage ตอนเปิดหน้า แล้วให้ IntersectionObserver ค่อยๆ เปิดทีละส่วนเมื่อเลื่อนมาถึง
+   - รูปรีวิวเฟดขึ้นไล่ตามลำดับการมองเห็น (บนลงล่าง ซ้ายไปขวา) · ตัวเลขรูปนับขึ้นจาก 0
+   - ใช้เฉพาะ transform/opacity เล่นครั้งเดียวต่อชิ้นแล้วเลิกสังเกต (เบาพอสำหรับ 150+ รูป)
+   - ข้ามทั้งหมดเมื่อเปิดโหมดลดการเคลื่อนไหว / html.no-anim · เครื่องสเปกต่ำ (anim-lite) เหลือแค่เฟด (ดู CSS)
+   ลบบล็อกนี้ + บรรทัด rvpStart()/rvpStop()/rvpRegister() + บล็อก "อนิเมชั่นหน้ารีวิว" ใน style.css เพื่อย้อนกลับ */
+const rvpAnim = { on:false, io:null, timer:null, counted:false, raf:0, countTimer:null };
+function rvpAnimOk(){
+  if(document.documentElement.classList.contains('no-anim')) return false;
+  if(!('IntersectionObserver' in window)) return false;
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function rvpRegister(list){
+  if(!rvpAnim.io) return;
+  list.forEach(function(el){
+    el.classList.add('rvp-rv');
+    if(el.classList.contains('review-grid-photo')){
+      const img = el.querySelector('img');
+      if(img && img.complete && img.naturalWidth) img.classList.add('rvp-ld'); // รูปมาจากแคชแล้ว ไม่ต้องเบลอ
+    }
+    rvpAnim.io.observe(el);
+  });
+}
+function rvpStart(){
+  rvpStop(true);
+  const page = document.getElementById('reviewsPage');
+  if(!page || !rvpAnimOk()) return;
+  rvpAnim.on = true; rvpAnim.counted = false;
+  rvpAnim.io = new IntersectionObserver(rvpOnSeen, { root: document.getElementById('reviewsPageScroll'), rootMargin:'0px 0px -6% 0px', threshold:0.06 });
+  page.classList.add('rvp-anim');
+  page.querySelectorAll('.rvp-trust-list li').forEach(function(li, i){ li.style.setProperty('--d', (i * 110) + 'ms'); });
+  rvpRegister(page.querySelectorAll('.rvp-stat-card, .rvp-gallery h3, .rvp-ul, .rvp-trust-list li, .rvp-cta-card'));
+}
+function rvpOnSeen(entries){
+  const seen = entries.filter(function(e){ return e.isIntersecting; });
+  if(!seen.length) return;
+  // รูปที่โผล่พร้อมกันเรียงจากบนลงล่าง ซ้ายไปขวา แล้วหน่วงทีละนิด → ดูเป็นการไล่ทีละแถว
+  seen.sort(function(a, b){
+    const ta = Math.round(a.boundingClientRect.top / 12), tb = Math.round(b.boundingClientRect.top / 12);
+    return ta - tb || a.boundingClientRect.left - b.boundingClientRect.left;
+  });
+  let k = 0;
+  seen.forEach(function(en){
+    const el = en.target;
+    rvpAnim.io.unobserve(el);
+    let wait = 0;
+    if(el.classList.contains('review-grid-photo')){
+      wait = Math.min(k++ * 75, 600);
+      el.style.setProperty('--d', wait + 'ms');
+    } else if(el.style.getPropertyValue('--d')){
+      wait = parseInt(el.style.getPropertyValue('--d'), 10) || 0;
+    }
+    el.classList.add('in');
+    if(el.classList.contains('rvp-stat-card')){ el.classList.add('rvp-on'); rvpCountUp(); }
+    // เล่นจบแล้วถอด class ออก เพื่อให้ hover/แตะของรูปทำงานปกติ
+    setTimeout(function(){ el.classList.remove('rvp-rv', 'in'); el.style.removeProperty('--d'); }, 1200 + wait);
+  });
+}
+function rvpCountUp(){
+  const el = document.getElementById('reviewsAllCount');
+  if(!el) return;
+  const total = REVIEWS_ALL_SORTED.length;
+  rvpAnim.counted = true;
+  if(document.documentElement.classList.contains('anim-lite') || total < 2){ el.textContent = total.toLocaleString('en-US'); return; }
+  const t0 = performance.now() + 320, dur = 1500;
+  const step = function(now){
+    const p = Math.min(1, Math.max(0, (now - t0) / dur));
+    el.textContent = Math.round(total * (1 - Math.pow(1 - p, 3))).toLocaleString('en-US');
+    if(p < 1) rvpAnim.raf = requestAnimationFrame(step);
+  };
+  rvpAnim.raf = requestAnimationFrame(step);
+}
+function rvpStop(immediate){
+  if(rvpAnim.io){ rvpAnim.io.disconnect(); rvpAnim.io = null; }
+  cancelAnimationFrame(rvpAnim.raf);
+  clearTimeout(rvpAnim.timer);
+  rvpAnim.on = false;
+  const page = document.getElementById('reviewsPage');
+  const clean = function(){
+    if(!page) return;
+    page.classList.remove('rvp-anim');
+    page.querySelectorAll('.rvp-rv, .rvp-on').forEach(function(el){ el.classList.remove('rvp-rv', 'in', 'rvp-on'); el.style.removeProperty('--d'); });
+    const c = document.getElementById('reviewsAllCount');
+    if(c && REVIEWS_ALL_SORTED.length) c.textContent = REVIEWS_ALL_SORTED.length.toLocaleString('en-US');
+  };
+  if(immediate) clean(); else rvpAnim.timer = setTimeout(clean, 340); // รอหน้าเฟดออกก่อน ไม่ให้รูปโผล่วาบตอนปิด
 }
 function openReviewsAll(){
   if(!REVIEWS_ALL_SORTED.length) return;
   const page = document.getElementById('reviewsPage');
   if(!page || page.classList.contains('open')) return;
   stopReviewAutoScroll();
+  rvpStart();
   renderReviewsAllGrid();
   page.classList.add('open');
   const sc = document.getElementById('reviewsPageScroll');
@@ -4384,6 +4476,7 @@ function closeReviewsAll(fromPopState){
   if(fromPopState !== true && history.state && history.state.reviewsPage){
     history.back();
   }
+  rvpStop(false);
   startReviewAutoScroll();
 }
 window.addEventListener('popstate', function(){

@@ -533,6 +533,90 @@ html.rv-open, html.rv-open body{overflow:hidden;}
   .rvp-cta-card{padding:64px; gap:18px; border-radius:32px;}
 }
 
+/* ---------- อนิเมชั่นหน้ารีวิว (แบบเรียบหรู · มือถือ + คอม) ----------
+   ทำงานเมื่อ #reviewsPage มี class .rvp-anim (ใส่จาก JS: rvpStart ใน script.js) · ใช้เฉพาะ transform/opacity
+   ปิดเองเมื่อเปิดโหมดลดการเคลื่อนไหว หรือ html.no-anim · เครื่องสเปกต่ำ (html.anim-lite) เหลือแค่เฟด
+   ลบบล็อกนี้ + ชุดฟังก์ชัน rvp* ใน script.js เพื่อย้อนกลับ */
+.reviews-page{--rvp-ease:cubic-bezier(.22,.61,.36,1);}
+@keyframes rvpUp{from{opacity:0; transform:translateY(18px);} to{opacity:1; transform:none;}}
+@keyframes rvpFade{from{opacity:0;} to{opacity:1;}}
+@keyframes rvpBloom{0%{opacity:0; transform:scale(.35) rotate(-80deg);} 70%{opacity:1; transform:scale(1.08) rotate(5deg);} 100%{opacity:1; transform:none;}}
+@keyframes rvpGlow{0%,100%{opacity:.18; transform:scale(.97);} 50%{opacity:.55; transform:scale(1.04);}}
+@keyframes rvpShine{0%,60%{transform:translateX(-140%) skewX(-18deg);} 100%{transform:translateX(420%) skewX(-18deg);}}
+@keyframes rvpIcon{0%{transform:scale(.6);} 60%{transform:scale(1.12);} 100%{transform:none;}}
+
+/* หัวหน้า: ไล่ขึ้นทีละบรรทัด */
+.reviews-page.rvp-anim.open .rvp-head h2{animation:rvpUp .85s var(--rvp-ease) .12s both;}
+.reviews-page.rvp-anim.open .rvp-crumbs{animation:rvpUp .85s var(--rvp-ease) .3s both;}
+.reviews-page.rvp-anim.open .rvp-intro{animation:rvpUp .85s var(--rvp-ease) .45s both;}
+
+/* ของที่รอเลื่อนมาถึงค่อยเปิด (JS ใส่ .rvp-rv แล้วใส่ .in เมื่อเข้าจอ) */
+.rvp-anim .rvp-rv{
+  opacity:0; transform:translateY(26px) scale(.965);
+  transition:opacity .9s var(--rvp-ease) var(--d,0s), transform .9s var(--rvp-ease) var(--d,0s);
+}
+.rvp-anim .rvp-rv.in{opacity:1; transform:none;}
+
+/* การ์ดตัวเลข: เด้งเข้า + ดอกไม้บาน + แสงชมพูหายใจ */
+.rvp-stat-card{position:relative; isolation:isolate;}
+.rvp-anim .rvp-stat-card.rvp-rv{transform:translateY(22px) scale(.9); transition-duration:1s; transition-timing-function:cubic-bezier(.22,1.08,.36,1);}
+.rvp-anim .rvp-stat-card.rvp-rv.in{transform:none;}
+.rvp-anim .rvp-stat-card::before{
+  content:""; position:absolute; inset:-20px; z-index:-1; border-radius:44px; opacity:0; pointer-events:none;
+  background:radial-gradient(closest-side, rgba(var(--sage-rgb), .5), rgba(var(--sage-rgb), 0));
+}
+.rvp-anim .rvp-stat-card.rvp-on::before{animation:rvpGlow 4.8s ease-in-out 1.3s infinite;}
+.rvp-anim .rvp-stat-card.rvp-on > .ic{animation:rvpBloom 1.1s var(--rvp-ease) .3s both;}
+
+/* เส้นใต้หัวข้อ: ขีดออกจากซ้าย */
+.rvp-anim .rvp-ul.rvp-rv{opacity:1; transform:scaleX(0); transform-origin:left center; transition:transform 1s var(--rvp-ease) .2s;}
+.rvp-anim .rvp-ul.rvp-rv.in{transform:none;}
+
+/* รูปรีวิว: เบลอ → ชัดตอนโหลดเสร็จ */
+.rvp-anim .rvp-masonry .review-grid-photo img{transition:transform .35s ease, filter .9s ease;}
+.rvp-anim .rvp-masonry .review-grid-photo img:not(.rvp-ld){filter:blur(14px);}
+
+/* แถบความมั่นใจ: ไอคอนเด้งเบาๆ ตอนช่องนั้นโผล่ */
+.rvp-anim .rvp-trust-list li.in .rvp-trust-ic{animation:rvpIcon .7s var(--rvp-ease) .15s both;}
+
+/* ปุ่มทักแชต: แสงวาบพาดผ่านเป็นช่วงๆ */
+.rvp-cta-btn{position:relative; overflow:hidden;}
+.rvp-anim .rvp-cta-btn::after{
+  content:""; position:absolute; top:0; bottom:0; left:0; width:34%; pointer-events:none;
+  background:linear-gradient(100deg, rgba(var(--sage-rgb), 0), rgba(var(--sage-rgb), .2), rgba(var(--sage-rgb), 0));
+  transform:translateX(-140%) skewX(-18deg);
+  animation:rvpShine 5.6s ease-in-out 1s infinite;
+}
+
+/* ชี้เมาส์ (คอม) / แตะ (มือถือ) */
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  .rvp-masonry .review-grid-photo{transition:transform .45s var(--rvp-ease), box-shadow .45s ease;}
+  .rvp-masonry .review-grid-photo:hover{transform:translateY(-4px); box-shadow:0 16px 30px rgba(var(--sage-rgb), .22);}
+  .rvp-masonry .review-grid-tag{transform:translateY(6px); transition:transform .4s var(--rvp-ease);}
+  .rvp-masonry .review-grid-photo:hover .review-grid-tag{transform:none;}
+}
+@media (hover:none) and (prefers-reduced-motion:no-preference){
+  .rvp-masonry .review-grid-photo{transition:transform .18s ease;}
+  .rvp-masonry .review-grid-photo:active{transform:scale(.97);}
+}
+
+/* เครื่องสเปกต่ำ: เหลือแค่เฟด ไม่มีเบลอ/แสง/เลื่อน */
+.anim-lite .rvp-anim .rvp-rv, .anim-lite .rvp-anim .rvp-stat-card.rvp-rv{transform:none; transition:opacity .6s ease var(--d,0s);}
+.anim-lite .rvp-anim .rvp-ul.rvp-rv{transform:none; transition:none;}
+.anim-lite .rvp-anim .rvp-masonry .review-grid-photo img:not(.rvp-ld){filter:none;}
+.anim-lite .rvp-anim .rvp-stat-card::before, .anim-lite .rvp-anim .rvp-cta-btn::after{display:none;}
+.anim-lite .reviews-page.rvp-anim.open .rvp-head h2,
+.anim-lite .reviews-page.rvp-anim.open .rvp-crumbs,
+.anim-lite .reviews-page.rvp-anim.open .rvp-intro{animation-name:rvpFade;}
+.anim-lite .rvp-anim .rvp-stat-card.rvp-on > .ic, .anim-lite .rvp-anim .rvp-trust-list li.in .rvp-trust-ic{animation:none;}
+
+/* กันเหนียว: ถ้าผู้ใช้ตั้งลดการเคลื่อนไหว ให้เห็นทุกอย่างทันที */
+@media (prefers-reduced-motion:reduce){
+  .rvp-anim .rvp-rv{opacity:1; transform:none; transition:none;}
+  .rvp-anim .rvp-masonry .review-grid-photo img:not(.rvp-ld){filter:none;}
+  .rvp-anim .rvp-stat-card::before, .rvp-anim .rvp-cta-btn::after{display:none;}
+}
+
 /* ---------- Category nav ---------- */
 .cat-nav{
   display:flex; align-items:center; gap:2px; flex-wrap:nowrap;
