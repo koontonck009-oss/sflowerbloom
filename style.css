@@ -3458,3 +3458,36 @@ footer, .empty-cart, .dt-contact-th, .price-notice .pn-more{font-weight:200;}
 /* หน้าสินค้าเปิดอยู่: ล็อกการเลื่อนของหน้าด้านหลัง ให้เหลือแถบเลื่อนอันเดียว (ของหน้าสินค้า) */
 html.pd-open, html.pd-open body{overflow:hidden;}
 .product-page-scroll{overscroll-behavior:contain;}
+/* =========================================================
+   มือถือ (<=859px) — แบนเนอร์ขอบมน + ปุ่มรูปหมวดหมู่แถวเดียว 1:1 ขนาดเล็ก
+   วางไว้ "ท้ายสุด" ของ style.css · ลบบล็อกนี้ทิ้งเพื่อย้อนกลับได้
+   ไม่แตะจอคอม (>=860px) · ไม่แตะข้อความ/รูป/วงกลมรีวิวในแบนเนอร์
+   ปรับความมนแบนเนอร์ที่ --hero-radius · ปรับขนาดปุ่มสูงสุดที่ --tile-max
+   ========================================================= */
+@media (max-width:859px){
+
+  /* ---- แบนเนอร์: ขอบมน (เว้นขอบซ้าย-ขวาเล็กน้อยให้เห็นมุมมน) ---- */
+  .hero-row #dtHero:not([hidden]){
+    --hero-radius:20px;
+    margin:10px 12px 18px;
+    border-radius:var(--hero-radius);
+    overflow:hidden;
+    isolation:isolate;                              /* กัน Safari ไม่ตัดมุมตอนรูปมีแอนิเมชันซูม */
+    -webkit-mask-image:-webkit-radial-gradient(white, black);
+  }
+  #dtHero .dt-hero-card{border-radius:0;}           /* ให้กรอบนอกเป็นตัวตัดมุมเอง */
+
+  /* ---- ปุ่มรูปหมวดหมู่: แถวเดียว · สี่เหลี่ยมจัตุรัส 1:1 · เล็ก ---- */
+  .jump-tiles{
+    --tile-max:88px;
+    display:grid;
+    grid-template-columns:repeat(4, minmax(0, var(--tile-max)));
+    justify-content:center;
+    gap:8px;
+  }
+  .jump-tiles .jump-tile{
+    aspect-ratio:1 / 1;
+    width:100%;
+  }
+  .jump-tiles .jump-tile-label{font-size:13px; line-height:1.2;}
+}
