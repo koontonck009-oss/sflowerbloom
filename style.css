@@ -3492,22 +3492,301 @@ html.pd-open, html.pd-open body{overflow:hidden;}
   .jump-tiles .jump-tile-label{font-size:13px; line-height:1.2;}
 }
 
-/* ==================== ธีมตามเทศกาล (คริสมาส / วาเลนไทน์) ==================== */
+/* ==================== ธีมตามเทศกาล (12 เดือน) ==================== */
 /* =========================================================
-   ธีมตามเทศกาล — ใช้งานเมื่อ <html> มี data-theme (script.js บล็อก "ธีมตามเทศกาล" เป็นคนใส่ให้ตามวันที่)
+   ธีมตามเทศกาล — ใช้งานเมื่อ <html> มี data-theme (script.js บล็อก "ธีมตามเทศกาล" เป็นคนใส่ให้)
    · ไม่มี data-theme = ไม่มีกฎไหนในไฟล์นี้ทำงาน หน้าตาเว็บเหมือนเดิมทุกอย่าง
    · เปลี่ยนสีผ่านตัวแปรชุดเดียวกับ style.css (--sage, --rose-dark, --tint-* ฯลฯ) จึงตามไปทุกปุ่ม/แท็บ/หัวข้อเอง
-   · --price-color (สีราคา) เปลี่ยนตามสีหลักของแต่ละธีมแล้ว · ไม่ต้องการให้ราคาเปลี่ยน ให้ลบบรรทัด --price-color ในธีมนั้น
-   · เปิด/ปิดได้ที่หลังบ้าน: ตั้งค่าร้าน › ธีมตามเทศกาล
-   · เพิ่มเทศกาลใหม่: คัดลอกบล็อกธีมหนึ่งชุด เปลี่ยนชื่อ + สี + --theme-greeting แล้วเพิ่มช่วงวันที่ใน FESTIVALS (script.js)
+   · --price-color (สีราคา) เปลี่ยนตามสีหลักของแต่ละธีม · ไม่ต้องการให้ราคาเปลี่ยน ให้ลบบรรทัด --price-color ในธีมนั้น
+   · ตัวแปรเฉพาะธีม: --theme-greeting (ข้อความป้าย) · --theme-accent (สีป้าย ขาวบนสีนี้ต้อง ≥4.5:1)
+       --theme-hero-a/b (พื้นแบนเนอร์ บน→ล่าง) · --theme-rb-a/b (ลายริบบิ้น)
+   · เปิด/ปิด/เลือกธีมได้ที่หลังบ้าน: ตั้งค่าร้าน › ธีมหน้าร้านตามเทศกาล (มี "อัตโนมัติตามเดือน" ด้วย)
+   · เพิ่มธีมใหม่: คัดลอกบล็อกธีมหนึ่งชุด เปลี่ยนชื่อ + สี + --theme-greeting แล้วเพิ่มใน FESTIVALS (script.js)
    ========================================================= */
 
-/* ---------- ชั้นบนสุดของอนุภาค (หิมะ/หัวใจ) — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด ---------- */
+/* ---------- ชั้นบนสุดของอนุภาค (หิมะ/หัวใจ/กลีบดอกไม้ ฯลฯ) — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด ---------- */
 .sfb-fx{position:fixed; left:0; top:0; pointer-events:none; z-index:900;}
 
 /* =========================================================
-   คริสมาส — แดงเบอร์รี่ · เขียวสน · ทองอ่อน บนพื้นขาว
+   สีของแต่ละธีม (เรียงตามเดือน)
    ========================================================= */
+
+/* ---------- ปีใหม่ — ชมพูกุหลาบ · ทองแชมเปญ ---------- */
+html[data-theme="newyear"]{
+  --theme-greeting:"Happy New Year";
+  --theme-accent:#936E2E;
+  --price-color:#C2185B;
+  --sage:#C2185B;
+  --sage-rgb:194,24,91;
+  --sage-light:#CF4B7F;
+  --sage-dark:#9B1349;
+  --rose:#CF4B7F;
+  --rose-dark:#C2185B;
+  --cream:#FBEFF4;
+  --tint-1:#FCF3F7;
+  --tint-2:#F2CCDB;
+  --tint-3:#F9E8EF;
+  --tint-4:#EFC3D4;
+  --peach:#F2CCDB;
+  --line:#F4D5E1;
+  --theme-hero-a:#F9E8EF;
+  --theme-hero-b:#F2CCDB;
+  --theme-rb-a:#C2185B;
+  --theme-hero-ink:#AB1550;
+  --theme-rb-b:#F2CCDB;
+}
+
+/* ---------- วาเลนไทน์ — กุหลาบแดงอมชมพู · บลัช ---------- */
+html[data-theme="valentine"]{
+  --theme-greeting:"Happy Valentine’s Day";
+  --theme-accent:#D81B60;
+  --price-color:#D81B60;                  /* สีราคา ตามสีหลักของธีม */
+  --sage:#D81B60;                         /* ขาวบนสีนี้ ≈4.9:1 */
+  --sage-rgb:216,27,96;
+  --sage-light:#EC5A8C;
+  --sage-dark:#AD1457;
+  --rose:#EC5A8C;
+  --rose-dark:#D81B60;
+  --cream:#FFEFF4;
+  --tint-1:#FFF2F6;
+  --tint-2:#FFD3E1;
+  --tint-3:#FFE3EC;
+  --tint-4:#FFCCDD;
+  --peach:#FFD3E1;
+  --line:#F6D8E2;
+  --theme-hero-a:#FFEAF1;
+  --theme-hero-b:#FFD3E1;
+  --theme-rb-a:#D81B60;
+  --theme-rb-b:#FFC2D6;
+  --theme-hero-ink:#D81B60;
+}
+
+/* ---------- วันสตรี — ม่วงลาเวนเดอร์ · ชมพูอ่อน ---------- */
+html[data-theme="womens"]{
+  --theme-greeting:"Happy Women’s Day";
+  --theme-accent:#6A3FB5;
+  --price-color:#8E5BD0;
+  --sage:#8E5BD0;
+  --sage-rgb:142,91,208;
+  --sage-light:#A77FDA;
+  --sage-dark:#7249A6;
+  --rose:#A77FDA;
+  --rose-dark:#8E5BD0;
+  --cream:#F7F4FC;
+  --tint-1:#F9F7FD;
+  --tint-2:#E6DBF5;
+  --tint-3:#F4EFFA;
+  --tint-4:#E2D4F3;
+  --peach:#E6DBF5;
+  --line:#EBE1F7;
+  --theme-hero-a:#F4EFFA;
+  --theme-hero-b:#E6DBF5;
+  --theme-rb-a:#8E5BD0;
+  --theme-hero-ink:#7249A6;
+  --theme-rb-b:#E6DBF5;
+}
+
+/* ---------- สงกรานต์ — ฟ้าน้ำ · เขียวน้ำทะเล ---------- */
+html[data-theme="songkran"]{
+  --theme-greeting:"สุขสันต์วันสงกรานต์";
+  --theme-accent:#008476;
+  --price-color:#1279B0;
+  --sage:#1279B0;
+  --sage-rgb:18,121,176;
+  --sage-light:#4696C1;
+  --sage-dark:#0E618D;
+  --rose:#4696C1;
+  --rose-dark:#1279B0;
+  --cream:#EEF6F9;
+  --tint-1:#F3F8FB;
+  --tint-2:#CBE2EE;
+  --tint-3:#E7F2F7;
+  --tint-4:#C1DCEA;
+  --peach:#CBE2EE;
+  --line:#D4E7F1;
+  --theme-hero-a:#E7F2F7;
+  --theme-hero-b:#CBE2EE;
+  --theme-rb-a:#1279B0;
+  --theme-hero-ink:#0F6390;
+  --theme-rb-b:#CBE2EE;
+}
+
+/* ---------- ทานตะวัน — เหลืองทองเข้ม · เขียวใบ ---------- */
+html[data-theme="sunflower"]{
+  --theme-greeting:"Sunflower Season";
+  --theme-accent:#39833C;
+  --price-color:#986C00;
+  --sage:#986C00;
+  --sage-rgb:152,108,0;
+  --sage-light:#AF8C38;
+  --sage-dark:#7A5600;
+  --rose:#AF8C38;
+  --rose-dark:#986C00;
+  --cream:#F8F5ED;
+  --tint-1:#FAF8F2;
+  --tint-2:#E8DFC7;
+  --tint-3:#F5F0E6;
+  --tint-4:#E4D9BD;
+  --peach:#E8DFC7;
+  --line:#ECE5D1;
+  --theme-hero-a:#F5F0E6;
+  --theme-hero-b:#E8DFC7;
+  --theme-rb-a:#986C00;
+  --theme-hero-ink:#7A5600;
+  --theme-rb-b:#E8DFC7;
+}
+
+/* ---------- ฤดูฝน (ไฮเดรนเยีย) — ฟ้า-ม่วงอ่อน ---------- */
+html[data-theme="rainy"]{
+  --theme-greeting:"Rainy Season";
+  --theme-accent:#6A5ACD;
+  --price-color:#5075B1;
+  --sage:#5075B1;
+  --sage-rgb:80,117,177;
+  --sage-light:#7693C2;
+  --sage-dark:#405E8E;
+  --rose:#7693C2;
+  --rose-dark:#5075B1;
+  --cream:#F3F5FA;
+  --tint-1:#F6F8FB;
+  --tint-2:#D8E1EE;
+  --tint-3:#EEF1F7;
+  --tint-4:#D2DBEB;
+  --peach:#D8E1EE;
+  --line:#E0E6F1;
+  --theme-hero-a:#EEF1F7;
+  --theme-hero-b:#D8E1EE;
+  --theme-rb-a:#5075B1;
+  --theme-hero-ink:#426091;
+  --theme-rb-b:#D8E1EE;
+}
+
+/* ---------- เดซี่ — เขียวมิ้นต์ · เขียวมะกอก ---------- */
+html[data-theme="daisy"]{
+  --theme-greeting:"Daisy Day";
+  --theme-accent:#6D7C17;
+  --price-color:#2E8165;
+  --sage:#2E8165;
+  --sage-rgb:46,129,101;
+  --sage-light:#5C9D87;
+  --sage-dark:#256751;
+  --rose:#5C9D87;
+  --rose-dark:#2E8165;
+  --cream:#F0F6F4;
+  --tint-1:#F5F9F7;
+  --tint-2:#D1E3DD;
+  --tint-3:#EAF2F0;
+  --tint-4:#C9DED7;
+  --peach:#D1E3DD;
+  --line:#D9E8E3;
+  --theme-hero-a:#EAF2F0;
+  --theme-hero-b:#D1E3DD;
+  --theme-rb-a:#2E8165;
+  --theme-hero-ink:#266A53;
+  --theme-rb-b:#D1E3DD;
+}
+
+/* ---------- วันแม่ — ฟ้าอ่อน · ขาวมะลิ ---------- */
+html[data-theme="mothers"]{
+  --theme-greeting:"สุขสันต์วันแม่";
+  --theme-accent:#2B7A9B;
+  --price-color:#2E7BAE;
+  --sage:#2E7BAE;
+  --sage-rgb:46,123,174;
+  --sage-light:#5C98C0;
+  --sage-dark:#25628B;
+  --rose:#5C98C0;
+  --rose-dark:#2E7BAE;
+  --cream:#F0F6F9;
+  --tint-1:#F5F8FB;
+  --tint-2:#D1E2ED;
+  --tint-3:#EAF2F7;
+  --tint-4:#C9DDEA;
+  --peach:#D1E2ED;
+  --line:#D9E7F0;
+  --theme-hero-a:#EAF2F7;
+  --theme-hero-b:#D1E2ED;
+  --theme-rb-a:#2E7BAE;
+  --theme-hero-ink:#25628B;
+  --theme-rb-b:#D1E2ED;
+}
+
+/* ---------- กุหลาบฤดูใบไม้ร่วง — เบอร์กันดี · ส้มอิฐ ---------- */
+html[data-theme="autumn"]{
+  --theme-greeting:"Autumn Rose";
+  --theme-accent:#B45A2C;
+  --price-color:#9B2C3F;
+  --sage:#9B2C3F;
+  --sage-rgb:155,44,63;
+  --sage-light:#B15A69;
+  --sage-dark:#7C2332;
+  --rose:#B15A69;
+  --rose-dark:#9B2C3F;
+  --cream:#F8F0F2;
+  --tint-1:#FAF4F5;
+  --tint-2:#E9D1D5;
+  --tint-3:#F5EAEC;
+  --tint-4:#E5C8CD;
+  --peach:#E9D1D5;
+  --line:#EDD9DC;
+  --theme-hero-a:#F5EAEC;
+  --theme-hero-b:#E9D1D5;
+  --theme-rb-a:#9B2C3F;
+  --theme-hero-ink:#9B2C3F;
+  --theme-rb-b:#E9D1D5;
+}
+
+/* ---------- ฮาโลวีน — ส้มฟักทอง · ม่วงเข้ม ---------- */
+html[data-theme="halloween"]{
+  --theme-greeting:"Happy Halloween";
+  --theme-accent:#6B2FA0;
+  --price-color:#BC550D;
+  --sage:#BC550D;
+  --sage-rgb:188,85,13;
+  --sage-light:#CB7A42;
+  --sage-dark:#96440A;
+  --rose:#CB7A42;
+  --rose-dark:#BC550D;
+  --cream:#FAF3EE;
+  --tint-1:#FCF6F3;
+  --tint-2:#F0DACA;
+  --tint-3:#F8EEE7;
+  --tint-4:#EED3C0;
+  --peach:#F0DACA;
+  --line:#F3E0D3;
+  --theme-hero-a:#F8EEE7;
+  --theme-hero-b:#F0DACA;
+  --theme-rb-a:#BC550D;
+  --theme-hero-ink:#96440A;
+  --theme-rb-b:#F0DACA;
+}
+
+/* ---------- ลอยกระทง — น้ำเงินกลางคืน · ทองแสงเทียน ---------- */
+html[data-theme="loykrathong"]{
+  --theme-greeting:"สุขสันต์วันลอยกระทง";
+  --theme-accent:#8D711B;
+  --price-color:#2B4C8C;
+  --sage:#2B4C8C;
+  --sage-rgb:43,76,140;
+  --sage-light:#5A73A5;
+  --sage-dark:#223D70;
+  --rose:#5A73A5;
+  --rose-dark:#2B4C8C;
+  --cream:#F0F2F7;
+  --tint-1:#F4F6F9;
+  --tint-2:#D0D8E6;
+  --tint-3:#EAEDF4;
+  --tint-4:#C8D0E1;
+  --peach:#D0D8E6;
+  --line:#D9DFEA;
+  --theme-hero-a:#EAEDF4;
+  --theme-hero-b:#D0D8E6;
+  --theme-rb-a:#2B4C8C;
+  --theme-hero-ink:#2B4C8C;
+  --theme-rb-b:#D0D8E6;
+}
+
+/* ---------- คริสมาส — แดงเบอร์รี่ · เขียวสน · ทองอ่อน ---------- */
 html[data-theme="christmas"]{
   --theme-greeting:"Merry Christmas";
   --theme-accent:#2F7D5B;                 /* เขียวสน */
@@ -3528,45 +3807,25 @@ html[data-theme="christmas"]{
   --tint-4:#F7D2CC;
   --peach:#F9D9D5;
   --line:#F0DAD6;
-}
-
-/* ---------- แบนเนอร์ ---------- */
-html[data-theme="christmas"] .hero-row #dtHero:not([hidden]){background:#FCEFEA;}
-@media (min-width:860px){
-  html[data-theme="christmas"] .hero-row .dt-hero:not([hidden]){background:linear-gradient(180deg, #FDEFEA 0%, #F9DCD6 100%);}
-}
-
-/* =========================================================
-   วาเลนไทน์ — กุหลาบแดงอมชมพู · บลัช
-   ========================================================= */
-html[data-theme="valentine"]{
-  --theme-greeting:"Happy Valentine’s Day";
-  --theme-accent:#D81B60;
-  --price-color:#D81B60;                  /* สีราคา ตามสีหลักของธีม */
-  --sage:#D81B60;                         /* ขาวบนสีนี้ ≈4.9:1 */
-  --sage-rgb:216,27,96;
-  --sage-light:#EC5A8C;
-  --sage-dark:#AD1457;
-  --rose:#EC5A8C;
-  --rose-dark:#D81B60;
-  --cream:#FFEFF4;
-  --tint-1:#FFF2F6;
-  --tint-2:#FFD3E1;
-  --tint-3:#FFE3EC;
-  --tint-4:#FFCCDD;
-  --peach:#FFD3E1;
-  --line:#F6D8E2;
-}
-html[data-theme="valentine"] .hero-row #dtHero:not([hidden]){background:#FFEAF1;}
-@media (min-width:860px){
-  html[data-theme="valentine"] .hero-row .dt-hero:not([hidden]){background:linear-gradient(180deg, #FFEAF1 0%, #FFD3E1 100%);}
+  --theme-hero-a:#FDEFEA;
+  --theme-hero-b:#F9DCD6;
+  --theme-rb-a:#B3202E;
+  --theme-rb-b:#FFFFFF;
+  --theme-hero-ink:#B3202E;
 }
 
 /* =========================================================
-   ส่วนตกแต่งที่ใช้ร่วมกันทุกธีม
+   ส่วนตกแต่งที่ใช้ร่วมกันทุกธีม (ใช้ตัวแปรของแต่ละธีมข้างบน)
    ========================================================= */
 
-/* ป้ายทักทายเหนือหัวข้อแบนเนอร์ ("Merry Christmas" / "Happy Valentine’s Day") */
+/* พื้นแบนเนอร์ */
+html[data-theme]{--hero-pink:var(--theme-hero-ink, var(--rose-dark));}   /* สีตัวหนังสือบนแบนเนอร์/แถบบน: เข้มพอให้อ่านชัดบนพื้นแบนเนอร์ของธีม */
+html[data-theme] .hero-row #dtHero:not([hidden]){background:var(--theme-hero-a); --hero-pink:var(--theme-hero-ink, var(--rose-dark));}
+@media (min-width:860px){
+  html[data-theme] .hero-row .dt-hero:not([hidden]){background:linear-gradient(180deg, var(--theme-hero-a) 0%, var(--theme-hero-b) 100%);}
+}
+
+/* ป้ายทักทายเหนือหัวข้อแบนเนอร์ (ข้อความจาก --theme-greeting) */
 html[data-theme] #dtHero .dt-hero-title::before{
   content:var(--theme-greeting);
   display:block; width:max-content; max-width:100%;
@@ -3578,12 +3837,7 @@ html[data-theme] #dtHero .dt-hero-title::before{
 /* เส้นลายริบบิ้นตามขอบล่างของแบนเนอร์ (ถูกตัดตามมุมมนของแบนเนอร์มือถือเอง) */
 html[data-theme] #dtHero::after{
   content:""; position:absolute; left:0; right:0; bottom:0; height:5px; z-index:8; pointer-events:none;
-}
-html[data-theme="christmas"] #dtHero::after{
-  background:repeating-linear-gradient(135deg, #B3202E 0 9px, #FFFFFF 9px 18px);
-}
-html[data-theme="valentine"] #dtHero::after{
-  background:repeating-linear-gradient(135deg, #D81B60 0 9px, #FFC2D6 9px 18px);
+  background:repeating-linear-gradient(135deg, var(--theme-rb-a) 0 9px, var(--theme-rb-b) 9px 18px);
 }
 
 /* มือถือ: ป้ายเล็กลง อยู่กลางตามข้อความแบนเนอร์ + เส้นริบบิ้นบางๆ ใต้แถบบน */
@@ -3593,11 +3847,6 @@ html[data-theme="valentine"] #dtHero::after{
   }
   html[data-theme] #searchCartBar::after{
     content:""; position:absolute; left:0; right:0; bottom:0; height:3px; pointer-events:none;
-  }
-  html[data-theme="christmas"] #searchCartBar::after{
-    background:repeating-linear-gradient(135deg, #B3202E 0 7px, #FFFFFF 7px 14px);
-  }
-  html[data-theme="valentine"] #searchCartBar::after{
-    background:repeating-linear-gradient(135deg, #D81B60 0 7px, #FFC2D6 7px 14px);
+    background:repeating-linear-gradient(135deg, var(--theme-rb-a) 0 7px, var(--theme-rb-b) 7px 14px);
   }
 }

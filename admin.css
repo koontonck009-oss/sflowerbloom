@@ -804,7 +804,9 @@ body{ background:var(--bg); color:var(--ink); }
   background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.25); transition:transform .18s ease;
 }
 .switch[aria-checked="true"]{ background:var(--warn); }
-#festivalXmasBtn[aria-checked="true"], #festivalValBtn[aria-checked="true"]{ background:var(--ok); }  /* ธีมตามเทศกาล: เปิด = เขียว ไม่ใช่สถานะเตือนเหมือนสวิตช์ซ่อนราคา */
+.ss-select{ flex-shrink:0; width:100%; max-width:240px; font:inherit; font-size:16px; padding:8px 10px; border:1.5px solid var(--line); border-radius:8px; background:var(--panel,#fff); color:var(--ink); }   /* เมนูเลือกธีมตามเทศกาล */
+.ss-select:focus{ outline:3px solid rgba(246,33,136,.25); border-color:var(--brand); }
+@media (max-width:640px){ #festivalSwitch{ flex-direction:column; align-items:stretch; } .ss-select{ max-width:none; } }
 .switch[aria-checked="true"] i{ transform:translateX(22px); }
 .switch:disabled{ opacity:.55; cursor:default; }
 .switch:focus-visible{ outline:3px solid rgba(246,33,136,.35); outline-offset:2px; }

@@ -350,7 +350,7 @@ async function loadCatalog(){
       freePickupMin = DEFAULT_FREE_PICKUP_MIN;
       applyShopOptions(null);
     }
-    festivalMode = (siteCfgSaved && FESTIVAL_INFO[siteCfgSaved.festival]) ? siteCfgSaved.festival : '';
+    festivalMode = (siteCfgSaved && festivalValid(siteCfgSaved.festival)) ? siteCfgSaved.festival : '';
     applyPricesHiddenUI(true);
     applyFestivalUI(true);
     applyFreeMinUI(true);
@@ -474,44 +474,55 @@ async function toggleOrdersClosed(){
   }
 }
 
-/* ───────────────── สวิตช์ธีมตามเทศกาล: ธีมคริสมาส / ธีมวาเลนไทน์ (แยกกัน เปิดได้ทีละธีม) ─────────────────
-   เก็บใน siteJson.festival = 'christmas' | 'valentine' (ไม่มีค่า = ปิดทั้งคู่) · ไม่มีการขึ้นตามวันที่ ร้านต้องกดปิดเองเมื่อหมดเทศกาล
+/* ───────────────── ธีมหน้าร้านตามเทศกาล (เมนูเลือก: ปิด / อัตโนมัติตามเดือน / ธีมทั้ง 12 เดือน) ─────────────────
+   เก็บใน siteJson.festival = '' (ไม่มีค่า = ปิด) | 'auto' | ชื่อธีม · ชื่อธีมต้องตรงกับ FESTIVALS ใน script.js และ html[data-theme] ใน style.css
    ใช้ช่อง siteJson ร่วมกับ "แต่งหน้าร้าน" จึงรวมค่าเดิมเข้าไปด้วยทุกครั้งที่บันทึก */
 
-const FESTIVAL_INFO = {
-  christmas: { btn:'festivalXmasBtn', row:'festivalXmasSwitch', hint:'festivalXmasHint', name:'ธีมคริสมาส', look:'แดงเบอร์รี่ · เขียวสน มีหิมะลอย' },
-  valentine: { btn:'festivalValBtn',  row:'festivalValSwitch',  hint:'festivalValHint',  name:'ธีมวาเลนไทน์', look:'ชมพูกุหลาบ มีหัวใจลอย' }
-};
-let festivalMode = '';   // '' = ปิด · 'christmas' · 'valentine'
+const FESTIVAL_OPTIONS = [   // เรียง ม.ค. → ธ.ค. (ตำแหน่งในรายการ = เดือน - 1 ใช้กับโหมดอัตโนมัติ)
+  ['newyear','ม.ค. · ปีใหม่'], ['valentine','ก.พ. · วาเลนไทน์'], ['womens','มี.ค. · วันสตรี'], ['songkran','เม.ย. · สงกรานต์'],
+  ['sunflower','พ.ค. · ทานตะวัน'], ['rainy','มิ.ย. · ฤดูฝน (ไฮเดรนเยีย)'], ['daisy','ก.ค. · เดซี่'], ['mothers','ส.ค. · วันแม่'],
+  ['autumn','ก.ย. · กุหลาบฤดูใบไม้ร่วง'], ['halloween','ต.ค. · ฮาโลวีน'], ['loykrathong','พ.ย. · ลอยกระทง'], ['christmas','ธ.ค. · คริสมาส']
+];
+let festivalMode = '';   // '' = ปิด · 'auto' · ชื่อธีม
 
-function applyFestivalUI(ready){
-  Object.keys(FESTIVAL_INFO).forEach(k => {
-    const f = FESTIVAL_INFO[k], btn = $(f.btn);
-    if(!btn) return;
-    const on = festivalMode === k;
-    btn.setAttribute('aria-checked', String(on));
-    if(ready) btn.disabled = false;
-    $(f.hint).textContent = on
-      ? `เปิดอยู่ — หน้าร้านขึ้น${f.name}ทุกวัน (${f.look}) จนกว่าจะกดปิด`
-      : 'ปิดอยู่';
-  });
+function festivalValid(v){ return v === 'auto' || FESTIVAL_OPTIONS.some(o => o[0] === v); }
+function festivalLabel(v){
+  if(v === 'auto') return 'อัตโนมัติตามเดือน';
+  const o = FESTIVAL_OPTIONS.find(x => x[0] === v);
+  return o ? o[1] : 'ปิด';
 }
 
-async function toggleFestival(kind){
-  const f = FESTIVAL_INFO[kind];
-  const next = festivalMode === kind ? '' : kind;
-  const other = kind === 'christmas' ? FESTIVAL_INFO.valentine : FESTIVAL_INFO.christmas;
-  const swap = next && festivalMode && festivalMode !== kind;
+function applyFestivalUI(ready){
+  const sel = $('festivalSelect');
+  if(!sel) return;
+  if(!sel.options.length){
+    [['', 'ปิด (หน้าตาปกติ)'], ['auto', 'อัตโนมัติตามเดือน']].concat(FESTIVAL_OPTIONS).forEach(o => {
+      const op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op);
+    });
+  }
+  sel.value = festivalMode;
+  if(ready) sel.disabled = false;
+  $('festivalHint').textContent =
+    festivalMode === 'auto' ? 'อัตโนมัติ — หน้าร้านใช้ธีมของเดือนปัจจุบันเอง เปลี่ยนทุกต้นเดือน (เดือนนี้: ' + FESTIVAL_OPTIONS[new Date().getMonth()][1] + ')'
+    : festivalMode ? 'เปิดอยู่ — หน้าร้านขึ้นธีม ' + festivalLabel(festivalMode) + ' ทุกวัน จนกว่าจะเปลี่ยนหรือปิด'
+    : 'ปิดอยู่ — หน้าร้านเป็นหน้าตาปกติ';
+}
+
+async function onFestivalChange(){
+  const sel = $('festivalSelect');
+  const next = sel.value;
+  if(next === festivalMode) return;
   const ok = await askConfirm(
-    next ? `เปิด${f.name}?` : `ปิด${f.name}?`,
-    next
-      ? `หน้าร้านจะขึ้น${f.name}ทันที ลูกค้าเห็นตั้งแต่โหลดหน้าใหม่ และขึ้นทุกวันจนกว่าจะกดปิด` + (swap ? ` (${other.name}ที่เปิดอยู่จะถูกปิดให้)` : '')
-      : `หน้าร้านกลับเป็นหน้าตาปกติ ลูกค้าที่เปิดหน้าค้างไว้จะเห็นการเปลี่ยนเมื่อโหลดหน้าใหม่`,
-    next ? 'เปิดธีม' : 'ปิดธีม'
+    !next ? 'ปิดธีมหน้าร้าน?'
+      : next === 'auto' ? 'ใช้ธีมอัตโนมัติตามเดือน?'
+      : 'เปลี่ยนเป็นธีม ' + festivalLabel(next) + '?',
+    !next ? 'หน้าร้านกลับเป็นหน้าตาปกติ ลูกค้าที่เปิดหน้าค้างไว้จะเห็นการเปลี่ยนเมื่อโหลดหน้าใหม่'
+      : next === 'auto' ? 'หน้าร้านจะเปลี่ยนธีมเองตามเดือนปัจจุบัน (เดือนนี้คือ ' + FESTIVAL_OPTIONS[new Date().getMonth()][1] + ') และเปลี่ยนต่อเองทุกต้นเดือน'
+      : 'หน้าร้านจะขึ้นธีมนี้ทุกวัน ลูกค้าเห็นตั้งแต่โหลดหน้าใหม่ จนกว่าจะเปลี่ยนหรือปิด',
+    !next ? 'ปิดธีม' : 'ใช้ธีมนี้'
   );
-  if(!ok) return;
-  const btns = Object.keys(FESTIVAL_INFO).map(k => $(FESTIVAL_INFO[k].btn));
-  btns.forEach(b => { b.disabled = true; });
+  if(!ok){ sel.value = festivalMode; return; }
+  sel.disabled = true;
   const cfg = Object.assign({}, siteCfgSaved || {});   // รวมค่า "แต่งหน้าร้าน" เดิมไว้ ไม่ให้หาย
   if(next) cfg.festival = next; else delete cfg.festival;
   setSaveState('กำลังบันทึก…', 'is-saving');
@@ -524,9 +535,10 @@ async function toggleFestival(kind){
     festivalMode = next;
     applyFestivalUI(true);
     setSaveState('บันทึกแล้ว · หน้าร้านอัปเดตทันที');
-    toast(next ? `เปิด${f.name}แล้ว` : `ปิด${f.name}แล้ว`);
+    toast(!next ? 'ปิดธีมหน้าร้านแล้ว' : next === 'auto' ? 'ตั้งธีมอัตโนมัติตามเดือนแล้ว' : 'เปลี่ยนเป็นธีม ' + festivalLabel(next) + ' แล้ว');
   } catch(err){
-    btns.forEach(b => { b.disabled = false; });
+    sel.value = festivalMode;
+    sel.disabled = false;
     setSaveState('บันทึกไม่สำเร็จ', 'is-error');
     toast(err.code === 'permission-denied'
       ? 'บันทึกไม่ได้: นโยบายความปลอดภัย (RLS) ของ Supabase ยังไม่อนุญาตให้เพิ่มช่อง siteJson / siteUpdatedAt'
@@ -5198,8 +5210,7 @@ $('catChips').addEventListener('click', e => {
 $('addBtn').addEventListener('click', () => openEditor(-1));
 $('hidePricesBtn').addEventListener('click', togglePricesHidden);
 $('closeOrdersBtn').addEventListener('click', toggleOrdersClosed);
-$('festivalXmasBtn').addEventListener('click', () => toggleFestival('christmas'));
-$('festivalValBtn').addEventListener('click', () => toggleFestival('valentine'));
+$('festivalSelect').addEventListener('change', onFestivalChange);
 $('freeMinSaveBtn').addEventListener('click', saveFreeMin);
 $('freeMinInput').addEventListener('keydown', e => { if(e.key === 'Enter') saveFreeMin(); });
 $('catalogBtn').addEventListener('click', () => {
@@ -5862,7 +5873,7 @@ function siteClean(c){
   if(c.logo) out.logo = c.logo;
   if(String(c.footer || '').trim()) out.footer = String(c.footer).trim();
   if(c.theme.main.toLowerCase() !== SITE_DEFAULT_COLOR.toLowerCase()) out.theme = { main: c.theme.main.toUpperCase(), vars: siteDerivePalette(c.theme.main) };
-  if(siteCfgSaved && FESTIVAL_INFO[siteCfgSaved.festival]) out.festival = siteCfgSaved.festival;   // สวิตช์ธีมตามเทศกาล (ตั้งในหน้าต่างตั้งค่าร้าน) ต้องไม่หายตอนบันทึกแต่งหน้าร้าน
+  if(siteCfgSaved && festivalValid(siteCfgSaved.festival)) out.festival = siteCfgSaved.festival;   // สวิตช์ธีมตามเทศกาล (ตั้งในหน้าต่างตั้งค่าร้าน) ต้องไม่หายตอนบันทึกแต่งหน้าร้าน
   out.popup = { on: c.popup.on !== false, slides: c.popup.slides.map(b => ({ src: b.src, on: b.on !== false })) };
   out.reviews = { on: c.reviews.on !== false, title: String(c.reviews.title || '').trim() };
   out.faq = {

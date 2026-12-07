@@ -49,19 +49,32 @@ const PRICE_ASK_SHORT = 'สอบถามราคาทางเพจ';
 const PRICE_LOADING_SHORT = 'กำลังโหลดราคา…';
 let PRICES_PENDING = false;   // true = ยังไม่รู้สถานะราคาจาก Supabase (โหลดไม่ทัน/เน็ตช้า) — ยังซ่อนราคาไว้เหมือนเดิม แต่โชว์ว่า "กำลังโหลดราคา…" แทนข้อความให้ไปถามเพจ
 
-/* ---------- ธีมตามเทศกาล (คริสมาส / วาเลนไทน์) ----------
-   ร้านเปิด/ปิดเองที่หลังบ้าน: ตั้งค่าร้าน › ธีมคริสมาส / ธีมวาเลนไทน์ (เก็บเป็น siteJson.festival = 'christmas' | 'valentine' · ไม่มีค่า = ปิด)
-   ขึ้นธีมได้ทีละอย่าง · ไม่มีการขึ้นตามวันที่ ต้องกดปิดเองเมื่อหมดเทศกาล · หน้าตาของแต่ละธีมอยู่ท้ายไฟล์ style.css (html[data-theme="…"])
-   ลองดูเฉพาะแท็บตัวเอง (ลูกค้าไม่เห็น): เติม ?theme=christmas หรือ ?theme=valentine ท้ายลิงก์ · ปิด: ?theme=off (จำไว้ตลอดที่เปิดแท็บนั้น) */
+/* ---------- ธีมตามเทศกาล (12 เดือน) ----------
+   ร้านเลือกเองที่หลังบ้าน: ตั้งค่าร้าน › ธีมหน้าร้านตามเทศกาล → เก็บเป็น siteJson.festival
+     '' หรือไม่มีค่า = ปิด · 'auto' = ใช้ธีมของเดือนปัจจุบันเอง (FESTIVAL_MONTHS) · ชื่อธีม (เช่น 'christmas') = ขึ้นธีมนั้นทุกวันจนกว่าจะเปลี่ยน/ปิด
+   สีของแต่ละธีมอยู่ท้ายไฟล์ style.css (html[data-theme="ชื่อธีม"]) · ชื่อธีมในตารางนี้ต้องตรงกับ style.css และรายการใน admin.js (FESTIVAL_OPTIONS)
+   fx = รูปแบบอนุภาคที่ลอย · fill/stroke = สี "r,g,b" ของอนุภาค
+   ลองดูเฉพาะแท็บตัวเอง (ลูกค้าไม่เห็น): เติม ?theme=ชื่อธีม ท้ายลิงก์ · ปิด: ?theme=off (จำไว้ตลอดที่เปิดแท็บนั้น) */
 const FESTIVALS = {
-  christmas: { particle:'snow'  },
-  valentine: { particle:'heart' }
+  newyear:     { fx:'sparkle', fill:'205,160,40' },
+  valentine:   { fx:'heart',   fill:'232,67,122' },
+  womens:      { fx:'petal',   fill:'176,128,222' },
+  songkran:    { fx:'drop',    fill:'58,160,226' },
+  sunflower:   { fx:'petal',   fill:'244,190,30' },
+  rainy:       { fx:'rain',    fill:'88,124,196' },
+  daisy:       { fx:'bubble',  fill:'70,190,150' },
+  mothers:     { fx:'petal',   fill:'255,255,255', stroke:'140,184,218' },
+  autumn:      { fx:'leaf',    fill:'190,84,44' },
+  halloween:   { fx:'ember',   fill:'235,112,22' },
+  loykrathong: { fx:'light',   fill:'236,170,40' },
+  christmas:   { fx:'snow',    fill:'214,232,248', stroke:'140,178,212' }
 };
-let festivalMode = '';       // ธีมที่หลังบ้านเปิดไว้ ('' = ไม่มี) · จำค่าล่าสุดในเครื่องลูกค้า กันหน้าแวบก่อนโหลดข้อมูลเสร็จ
+const FESTIVAL_MONTHS = ['newyear','valentine','womens','songkran','sunflower','rainy','daisy','mothers','autumn','halloween','loykrathong','christmas']; // ม.ค. → ธ.ค.
+let festivalMode = '';       // ค่าจากหลังบ้าน: '' | 'auto' | ชื่อธีม · จำค่าล่าสุดในเครื่องลูกค้า กันหน้าแวบก่อนโหลดข้อมูลเสร็จ
 try{
   const c = localStorage.getItem('sfbFest');
-  if(c && FESTIVALS[c]) festivalMode = c;
-  localStorage.removeItem('sfbFestOff');   // คีย์ของเวอร์ชันก่อน (สวิตช์เดียว) เลิกใช้แล้ว
+  if(c === 'auto' || (c && FESTIVALS[c])) festivalMode = c;
+  localStorage.removeItem('sfbFestOff');   // คีย์ของเวอร์ชันแรก (สวิตช์เดียว) เลิกใช้แล้ว
 }catch(_){}
 let festivalCur = '';
 const festivalFx = { cv:null, raf:0, rt:0, onResize:null, onVis:null };
@@ -73,7 +86,8 @@ function festivalPick(){
   }catch(_){}
   if(q === 'off' || q === 'none') return '';
   if(q && FESTIVALS[q]) return q;
-  return festivalMode;
+  if(festivalMode === 'auto') return FESTIVAL_MONTHS[new Date().getMonth()];   // เดือนตามเวลาเครื่องผู้เข้าชม
+  return FESTIVALS[festivalMode] ? festivalMode : '';
 }
 function festivalFxStop(){
   const f = festivalFx;
@@ -84,10 +98,10 @@ function festivalFxStop(){
   if(f.cv && f.cv.parentNode) f.cv.parentNode.removeChild(f.cv);
   f.cv = null;
 }
-// อนุภาคลอยลง/ลอยขึ้น (หิมะ / หัวใจ) — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด
-function festivalFxStart(kind){
+// อนุภาคลอย — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด · fx: snow heart sparkle petal drop rain bubble leaf ember light
+function festivalFxStart(cfg){
   if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; // เครื่องตั้งลดแอนิเมชัน → ไม่ขยับ
-  const f = festivalFx;
+  const f = festivalFx, fx = cfg.fx, fill = cfg.fill || '255,255,255', stroke = cfg.stroke || '';
   const cv = document.createElement('canvas');
   cv.className = 'sfb-fx';
   cv.setAttribute('aria-hidden', 'true');
@@ -95,7 +109,13 @@ function festivalFxStart(kind){
   if(!cx) return;
   document.body.appendChild(cv);
   f.cv = cv;
-  const big = kind === 'heart';
+  const up = fx === 'heart' || fx === 'bubble' || fx === 'ember' || fx === 'light';   // ลอยขึ้น (นอกนั้นตกลง)
+  const R = { snow:[1.6,4.4], heart:[6,15], sparkle:[3,7], petal:[4,8], drop:[3,6], rain:[8,16], bubble:[3,8], leaf:[5,9], ember:[1.4,3.4], light:[3,7] }[fx];
+  const V = { snow:[14,36], heart:[12,28], sparkle:[10,24], petal:[16,34], drop:[40,80], rain:[220,320], bubble:[14,30], leaf:[16,34], ember:[16,36], light:[8,18] }[fx];
+  const A = { snow:[.55,.9], heart:[.25,.55], sparkle:[.5,.95], petal:[.5,.85], drop:[.45,.8], rain:[.3,.5], bubble:[.5,.8], leaf:[.55,.9], ember:[.5,.9], light:[.5,.9] }[fx];
+  const N = { snow:[26,46], heart:[12,18], sparkle:[16,30], petal:[14,26], drop:[22,40], rain:[40,80], bubble:[12,22], leaf:[12,20], ember:[14,26], light:[10,18] }[fx];
+  const rnd = (r) => r[0] + Math.random() * (r[1] - r[0]);
+  const spin = fx === 'petal' || fx === 'leaf';
   let W = 0, H = 0, dpr = 1, items = [], last = 0;
   function size(){
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -107,27 +127,80 @@ function festivalFxStart(kind){
   function make(initial){
     return {
       x: Math.random() * W,
-      y: initial ? Math.random() * H : (big ? H + 20 : -10),
-      r: big ? 6 + Math.random() * 9 : 1.6 + Math.random() * 2.8,
-      v: big ? 12 + Math.random() * 16 : 14 + Math.random() * 22,       // px/วินาที
-      ph: Math.random() * 6.28, sw: 8 + Math.random() * 16,             // แกว่งซ้ายขวา
-      a: big ? 0.25 + Math.random() * 0.3 : 0.55 + Math.random() * 0.35
+      y: initial ? Math.random() * H : (up ? H + 20 : -20),
+      r: rnd(R), v: rnd(V), a: rnd(A),
+      ph: Math.random() * 6.28, sw: fx === 'rain' ? 0 : 8 + Math.random() * 16,   // แกว่งซ้ายขวา
+      rot: Math.random() * 6.28, vr: (Math.random() - .5) * 2.2
     };
   }
   function reset(){
     size();
-    const n = W < 860 ? (big ? 12 : 26) : (big ? 18 : 46);
+    const n = Math.round(W < 860 ? N[0] : N[1]);
     items = [];
     for(let i = 0; i < n; i++) items.push(make(true));
   }
-  function heart(x, y, s){
+  const rgba = (a) => 'rgba(' + fill + ',' + a + ')';
+  function heart(s){
     cx.beginPath();
-    cx.moveTo(x, y + s * .3);
-    cx.bezierCurveTo(x, y, x - s * .5, y, x - s * .5, y + s * .3);
-    cx.bezierCurveTo(x - s * .5, y + s * .6, x, y + s * .8, x, y + s);
-    cx.bezierCurveTo(x, y + s * .8, x + s * .5, y + s * .6, x + s * .5, y + s * .3);
-    cx.bezierCurveTo(x + s * .5, y, x, y, x, y + s * .3);
+    cx.moveTo(0, s * .3);
+    cx.bezierCurveTo(0, 0, -s * .5, 0, -s * .5, s * .3);
+    cx.bezierCurveTo(-s * .5, s * .6, 0, s * .8, 0, s);
+    cx.bezierCurveTo(0, s * .8, s * .5, s * .6, s * .5, s * .3);
+    cx.bezierCurveTo(s * .5, 0, 0, 0, 0, s * .3);
     cx.fill();
+  }
+  function draw(p, t){
+    cx.save();
+    cx.translate(p.x, p.y);
+    if(spin) cx.rotate(p.rot);
+    const r = p.r;
+    if(fx === 'snow'){
+      cx.beginPath(); cx.arc(0, 0, r, 0, 6.2832);
+      cx.fillStyle = rgba(p.a); cx.fill();
+      cx.lineWidth = .8; cx.strokeStyle = 'rgba(' + stroke + ',' + (p.a * .7) + ')'; cx.stroke();
+    }else if(fx === 'heart'){
+      cx.fillStyle = rgba(p.a); heart(r * 2);
+    }else if(fx === 'sparkle'){          // ดาว 4 แฉก กะพริบ
+      const tw = p.a * (.6 + .4 * Math.sin(p.ph * 3)), s = r * 1.3, k = s * .3;
+      cx.beginPath();
+      cx.moveTo(0, -s); cx.lineTo(k, -k); cx.lineTo(s, 0); cx.lineTo(k, k);
+      cx.lineTo(0, s); cx.lineTo(-k, k); cx.lineTo(-s, 0); cx.lineTo(-k, -k); cx.closePath();
+      cx.fillStyle = rgba(tw); cx.fill();
+    }else if(fx === 'petal'){
+      cx.beginPath(); cx.ellipse(0, 0, r * .55, r, 0, 0, 6.2832);
+      cx.fillStyle = rgba(p.a); cx.fill();
+      if(stroke){ cx.lineWidth = .9; cx.strokeStyle = 'rgba(' + stroke + ',' + (p.a * .8) + ')'; cx.stroke(); }
+    }else if(fx === 'drop'){
+      cx.beginPath();
+      cx.moveTo(0, -r * 1.8);
+      cx.bezierCurveTo(r * .2, -r * .8, r, -r * .2, r, r * .35);
+      cx.arc(0, r * .35, r, 0, Math.PI);
+      cx.bezierCurveTo(-r, -r * .2, -r * .2, -r * .8, 0, -r * 1.8);
+      cx.fillStyle = rgba(p.a); cx.fill();
+    }else if(fx === 'rain'){
+      cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(-r * .25, -r);
+      cx.lineWidth = 1; cx.strokeStyle = rgba(p.a); cx.stroke();
+    }else if(fx === 'bubble'){
+      cx.beginPath(); cx.arc(0, 0, r, 0, 6.2832);
+      cx.fillStyle = rgba(p.a * .18); cx.fill();
+      cx.lineWidth = 1; cx.strokeStyle = rgba(p.a); cx.stroke();
+      cx.beginPath(); cx.arc(-r * .35, -r * .35, r * .22, 0, 6.2832);
+      cx.fillStyle = 'rgba(255,255,255,' + p.a + ')'; cx.fill();
+    }else if(fx === 'leaf'){
+      cx.beginPath();
+      cx.moveTo(0, -r); cx.quadraticCurveTo(r * .9, -r * .1, 0, r); cx.quadraticCurveTo(-r * .9, -r * .1, 0, -r);
+      cx.fillStyle = rgba(p.a); cx.fill();
+    }else if(fx === 'ember'){            // ประกายไฟลอยขึ้น กะพริบ
+      const fl = p.a * (.65 + .35 * Math.sin(p.ph * 4));
+      cx.beginPath(); cx.arc(0, 0, r * 2.4, 0, 6.2832); cx.fillStyle = rgba(fl * .22); cx.fill();
+      cx.beginPath(); cx.arc(0, 0, r, 0, 6.2832); cx.fillStyle = rgba(fl); cx.fill();
+    }else if(fx === 'light'){            // แสงเทียนนวลๆ ลอยขึ้นช้าๆ
+      const g = cx.createRadialGradient(0, 0, 0, 0, 0, r * 3.2);
+      g.addColorStop(0, rgba(p.a * .55)); g.addColorStop(1, rgba(0));
+      cx.fillStyle = g; cx.beginPath(); cx.arc(0, 0, r * 3.2, 0, 6.2832); cx.fill();
+      cx.beginPath(); cx.arc(0, 0, r * .55, 0, 6.2832); cx.fillStyle = rgba(Math.min(1, p.a + .1)); cx.fill();
+    }
+    cx.restore();
   }
   function frame(t){
     f.raf = requestAnimationFrame(frame);
@@ -136,18 +209,11 @@ function festivalFxStart(kind){
     for(let i = 0; i < items.length; i++){
       let p = items[i];
       p.ph += dt * 0.9;
-      p.x += Math.sin(p.ph) * p.sw * dt;
-      p.y += (big ? -p.v : p.v) * dt;
-      if(big ? p.y < -30 : p.y > H + 10){ items[i] = p = make(false); }
-      if(big){
-        cx.fillStyle = 'rgba(232,67,122,' + p.a + ')';
-        heart(p.x, p.y, p.r * 2);
-      }else{
-        // หิมะสีฟ้าน้ำแข็งอ่อน + ขอบบางๆ ให้เห็นบนพื้นขาว
-        cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.2832);
-        cx.fillStyle = 'rgba(214,232,248,' + p.a + ')'; cx.fill();
-        cx.lineWidth = 0.8; cx.strokeStyle = 'rgba(140,178,212,' + (p.a * 0.7) + ')'; cx.stroke();
-      }
+      p.rot += p.vr * dt;
+      p.x += (fx === 'rain' ? -14 : Math.sin(p.ph) * p.sw) * dt;
+      p.y += (up ? -p.v : p.v) * dt;
+      if(up ? p.y < -30 : p.y > H + 30){ items[i] = p = make(false); }
+      draw(p, t);
     }
   }
   function run(){ if(!f.raf){ last = 0; f.raf = requestAnimationFrame(frame); } }
@@ -166,12 +232,12 @@ function festivalApply(){
   const root = document.documentElement;
   if(!t){ root.removeAttribute('data-theme'); return; }
   root.setAttribute('data-theme', t);
-  festivalFxStart(FESTIVALS[t].particle);
+  festivalFxStart(FESTIVALS[t]);
 }
-// เรียกหลังโหลดค่าจาก Supabase: อ่านสวิตช์จากหลังบ้านแล้วใช้ทันที
+// เรียกหลังโหลดค่าจาก Supabase: อ่านการตั้งค่าจากหลังบ้านแล้วใช้ทันที
 function festivalFromCloud(){
   const m = SITE_CFG && SITE_CFG.festival;
-  festivalMode = (typeof m === 'string' && FESTIVALS[m]) ? m : '';
+  festivalMode = (m === 'auto' || (typeof m === 'string' && FESTIVALS[m])) ? m : '';
   try{ if(festivalMode) localStorage.setItem('sfbFest', festivalMode); else localStorage.removeItem('sfbFest'); }catch(_){}
   festivalApply();
 }
