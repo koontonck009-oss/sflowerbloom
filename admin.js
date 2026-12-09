@@ -2122,9 +2122,10 @@ function openVarModal(){
   const old = draft.options || [];
   vm = {
     rows: old.length
-      ? old.map((o, i) => ({ name: o.name || '', values: (o.values || []).slice(), orig: i }))
-      : [{ name:'แบบ', values:[], orig:null }],
-    dragFrom: null
+      ? old.map((o, i) => ({ name: o.name || '', values: (o.values || []).slice(), orig: i, oldVals: (o.values || []).slice(), ren: {} }))
+      : [{ name:'แบบ', values:[], orig:null, oldVals:[], ren:{} }],
+    dragFrom: null,
+    rename: null   // { row, vi, text } ชิปที่กำลังแก้ชื่ออยู่
   };
   $('varTitle').textContent = old.length ? 'แก้ไขตัวเลือก' : 'สร้างตัวเลือก';
   $('varScrim').hidden = false;
@@ -2136,9 +2137,21 @@ function closeVarModal(){
   vm = null;
 }
 
+// ชื่อเดิม (ตอนเปิดหน้าต่าง) ของค่านี้ — ใช้ย้ายราคา/รูป/พร้อมส่งตามชื่อใหม่ · null = ค่าที่เพิ่มใหม่
+function varOriginOf(r, name){
+  const ren = r.ren || {};
+  if(Object.prototype.hasOwnProperty.call(ren, name)) return ren[name];
+  if(!(r.oldVals || []).includes(name)) return null;
+  // ชื่อเดิมนี้ถูกชิปอื่นที่เปลี่ยนชื่อมารับช่วงไปแล้วหรือไม่
+  const claimed = Object.keys(ren).some(k => ren[k] === name && k !== name && r.values.includes(k));
+  return claimed ? null : name;
+}
+
 // อ่านค่าที่ยังพิมพ์ค้างในช่องจากหน้าจอ (ชื่อตัวเลือก + ค่าที่ยังไม่ได้กด Enter)
 function readVarModalInputs(){
   if(!vm) return;
+  const ri = document.querySelector('#varBody [data-vm-renameinp]');
+  if(ri && vm.rename) vm.rename.text = ri.value;
   document.querySelectorAll('#varBody [data-vm-name]').forEach(inp => { vm.rows[+inp.dataset.vmName].name = inp.value; });
   document.querySelectorAll('#varBody [data-vm-newval]').forEach(inp => { vm.rows[+inp.dataset.vmNewval].pending = inp.value; });
 }
@@ -2155,7 +2168,13 @@ function renderVarModal(focus){
       <div class="vm-vals">
         <span class="vm-label">ตัวเลือกที่ขาย (เช่น ปกติ, ใส่เงิน 10 ใบ)</span>
         <div class="vm-chips">
-          ${r.values.map((v, vi) => `<span class="vm-chip" data-vm-chip="${i}" data-vi="${vi}" title="${r.values.length > 1 ? 'ลากเพื่อเรียงลำดับ (จอสัมผัส: กดค้างแล้วลาก)' : ''}">${esc(v)}<button type="button" data-vm-rmval="${i}" data-vi="${vi}" aria-label="ลบ ${esc(v)}">✕</button></span>`).join('')}
+          ${r.values.map((v, vi) => {
+            if(vm.rename && vm.rename.row === i && vm.rename.vi === vi){
+              const txt = vm.rename.text != null ? vm.rename.text : v;
+              return `<span class="vm-chip is-editing" data-vm-chip="${i}" data-vi="${vi}"><input type="text" class="vm-rename" data-vm-renameinp="${i}" data-vi="${vi}" value="${esc(txt)}" autocomplete="off" aria-label="แก้ชื่อ ${esc(v)}" title="Enter = ยืนยัน · Esc = ยกเลิก"></span>`;
+            }
+            return `<span class="vm-chip" data-vm-chip="${i}" data-vi="${vi}" title="${r.values.length > 1 ? 'ลากเพื่อเรียงลำดับ (จอสัมผัส: กดค้างแล้วลาก) · ' : ''}ดับเบิลคลิกเพื่อแก้ชื่อ"><span class="vm-chip-txt">${esc(v)}</span><button type="button" class="vm-edit" data-vm-editval="${i}" data-vi="${vi}" aria-label="แก้ชื่อ ${esc(v)}" title="แก้ชื่อ">✎</button><button type="button" data-vm-rmval="${i}" data-vi="${vi}" aria-label="ลบ ${esc(v)}">✕</button></span>`;
+          }).join('')}
         </div>
         <input type="text" class="vm-newval" data-vm-newval="${i}" value="${esc(r.pending || '')}" placeholder="${r.values.length ? '' : 'ค่าตัวเลือก'}" autocomplete="off">
         <small>กด Enter เพื่อเพิ่มค่า</small>
@@ -2163,7 +2182,10 @@ function renderVarModal(focus){
       <button type="button" class="vm-del" data-vm-delrow="${i}" title="ลบตัวเลือกนี้" ${vm.rows.length === 1 ? 'disabled' : ''}>🗑</button>
     </div>`).join('');
   refreshVarModal();
-  if(focus){
+  if(vm.rename){
+    const ri = $('varBody').querySelector('[data-vm-renameinp]');
+    if(ri){ ri.focus(); if(vm.rename.fresh){ ri.select(); vm.rename.fresh = false; } }
+  }else if(focus){
     const sel = focus.field === 'name' ? `[data-vm-name="${focus.row}"]` : `[data-vm-newval="${focus.row}"]`;
     const el = $('varBody').querySelector(sel);
     if(el) el.focus();
@@ -2178,7 +2200,7 @@ function collectVarModal(){
     const values = r.values.slice();
     const p = String(pending || '').trim();
     if(p && !values.includes(p)) values.push(p);
-    return { name: r.name.trim(), values, orig: r.orig };
+    return { name: r.name.trim(), values, orig: r.orig, oldVals: r.oldVals || [], ren: r.ren || {} };
   });
   const filled = rows.filter(r => r.name || r.values.length);
   let problem = '';
@@ -2198,6 +2220,50 @@ function refreshVarModal(){
   const { problem } = collectVarModal();
   $('varSave').disabled = !!problem;
   $('varHint').textContent = problem && vm.rows.some(r => r.name || r.values.length) ? problem : '';
+}
+
+// แก้ชื่อค่า (ชิป) — เริ่มแก้ / ยืนยัน / ยกเลิก
+function startRenameVal(i, vi){
+  if(!vm) return;
+  if(vm.rename && !commitRename()) return;
+  readVarModalInputs();
+  vm.rename = { row:i, vi, text:vm.rows[i].values[vi], fresh:true };
+  renderVarModal();
+}
+function cancelRename(){
+  if(!vm || !vm.rename) return;
+  readVarModalInputs();
+  vm.rename = null;
+  renderVarModal();
+}
+// คืน true เมื่อปิดโหมดแก้ชื่อได้ (แก้สำเร็จ/ไม่เปลี่ยน) · false เมื่อชื่อไม่ผ่าน (ยังค้างอยู่ในช่อง)
+function commitRename(fromBlur){
+  if(!vm || !vm.rename) return true;
+  readVarModalInputs();
+  const { row, vi } = vm.rename;
+  const r = vm.rows[row];
+  const oldName = r.values[vi];
+  const nv = String(vm.rename.text == null ? oldName : vm.rename.text).trim();
+  let err = '';
+  if(!nv) err = 'ชื่อค่าว่างไม่ได้';
+  else if(nv !== oldName && r.values.includes(nv)) err = 'มีค่านี้อยู่แล้วในกลุ่มเดียวกัน';
+  if(err){
+    toast(err, true);
+    if(fromBlur){ vm.rename = null; renderVarModal(); return true; }
+    const ri = $('varBody').querySelector('[data-vm-renameinp]');
+    if(ri) ri.focus();
+    return false;
+  }
+  if(nv !== oldName){
+    const origin = varOriginOf(r, oldName);
+    r.ren = r.ren || {};
+    delete r.ren[oldName];
+    r.ren[nv] = origin;
+    r.values[vi] = nv;
+  }
+  vm.rename = null;
+  renderVarModal();
+  return true;
 }
 
 function addVarValue(i){
@@ -2221,9 +2287,15 @@ async function saveVarModal(){
   let kept = [];
   const sameShape = rows.length === old.length && rows.every(r => r.orig != null) && new Set(rows.map(r => r.orig)).size === rows.length;
   if(sameShape){
+    // ชื่อเดิม → ชื่อใหม่ ของแต่ละตัวเลือก (รองรับการแก้ชื่อค่า ราคา/รูป/พร้อมส่งจะตามไปกับชื่อใหม่)
+    const toNew = rows.map(r => {
+      const m = new Map();
+      r.values.forEach(val => { const o = varOriginOf(r, val); if(o != null) m.set(o, val); });
+      return m;
+    });
     kept = oldVariants
-      .filter(v => (v.match || []).length === old.length && rows.every(r => r.values.includes(v.match[r.orig])))
-      .map(v => Object.assign({}, v, { match: rows.map(r => v.match[r.orig]) }));
+      .filter(v => (v.match || []).length === old.length && rows.every((r, i) => toNew[i].has(v.match[r.orig])))
+      .map(v => Object.assign({}, v, { match: rows.map((r, i) => toNew[i].get(v.match[r.orig])) }));
   }
   const lost = oldVariants.length - kept.length;
   if(lost > 0){
@@ -2259,6 +2331,9 @@ $('varBody').addEventListener('keydown', e => {
       const i = +t.dataset.vmNewval;
       if(vm.rows[i].values.length){ readVarModalInputs(); vm.rows[i].values.pop(); renderVarModal({ row:i, field:'val' }); }
     }
+  }else if(t.dataset.vmRenameinp != null){
+    if(e.key === 'Enter'){ e.preventDefault(); e.stopPropagation(); commitRename(); }
+    else if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); cancelRename(); }
   }else if(t.dataset.vmName != null && e.key === 'Enter'){
     e.preventDefault();
     const nv = $('varBody').querySelector(`[data-vm-newval="${t.dataset.vmName}"]`);
@@ -2266,6 +2341,8 @@ $('varBody').addEventListener('keydown', e => {
   }
 });
 $('varBody').addEventListener('click', e => {
+  const ed = e.target.closest('[data-vm-editval]');
+  if(ed){ startRenameVal(+ed.dataset.vmEditval, +ed.dataset.vi); return; }
   const rm = e.target.closest('[data-vm-rmval]');
   if(rm){
     readVarModalInputs();
@@ -2280,6 +2357,15 @@ $('varBody').addEventListener('click', e => {
     vm.rows.splice(+del.dataset.vmDelrow, 1);
     renderVarModal();
   }
+});
+$('varBody').addEventListener('dblclick', e => {
+  if(e.target.closest('button') || e.target.closest('input')) return;
+  const chip = e.target.closest('.vm-chip[data-vm-chip]');
+  if(chip) startRenameVal(+chip.dataset.vmChip, +chip.dataset.vi);
+});
+// คลิกที่อื่นระหว่างแก้ชื่อ = ยืนยันชื่อที่พิมพ์ (ถ้าไม่ผ่านจะยกเลิกการแก้)
+$('varBody').addEventListener('focusout', e => {
+  if(e.target.dataset && e.target.dataset.vmRenameinp != null) setTimeout(() => commitRename(true), 0);
 });
 // ลากเรียงลำดับตัวเลือก (ใช้ที่จับ ☰)
 $('varBody').addEventListener('dragstart', e => {
@@ -2344,7 +2430,7 @@ $('varBody').addEventListener('drop', e => {
   body.addEventListener('pointerdown', e => {
     if(!vm) return;
     const chip = e.target.closest('.vm-chip[data-vm-chip]');
-    if(!chip || e.target.closest('button')) return;
+    if(!chip || e.target.closest('button') || e.target.closest('input')) return;
     if(e.pointerType === 'mouse' && e.button !== 0) return;
     const row = +chip.dataset.vmChip;
     if(vm.rows[row].values.length < 2) return;
@@ -2388,7 +2474,7 @@ $('varBody').addEventListener('drop', e => {
 
 $('varAddRow').addEventListener('click', () => {
   readVarModalInputs();
-  vm.rows.push({ name:'', values:[], orig:null });
+  vm.rows.push({ name:'', values:[], orig:null, oldVals:[], ren:{} });
   renderVarModal({ row: vm.rows.length - 1, field:'name' });
   const body = $('varBody'); body.scrollTop = body.scrollHeight;
 });

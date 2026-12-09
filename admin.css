@@ -855,6 +855,10 @@ body.prices-off #posterOneBtn{ display:none !important; }
 .vm-chip button{ border:none; cursor:pointer; width:20px; height:20px; border-radius:50%; background:#6b6468; color:#fff; font-size:11px; line-height:1; padding:0; }
 .vm-chip button:hover{ background:var(--danger); }
 /* ลากเรียงลำดับค่าตัวเลือก (ชิป) */
+.vm-chip .vm-edit{ background:#b3adb0; font-size:11px; }
+.vm-chip .vm-edit:hover{ background:var(--plum, #4a1f3a); }
+.vm-chip.is-editing{ padding:3px 6px; cursor:text; background:#fff; box-shadow:0 0 0 2px var(--plum, #4a1f3a) inset; }
+.vm-chip .vm-rename{ border:none; outline:none; background:transparent; font:inherit; min-width:90px; width:140px; padding:4px 6px; user-select:text; -webkit-user-select:text; touch-action:auto; }
 .vm-chip[data-vm-chip]{ position:relative; cursor:grab; user-select:none; -webkit-user-select:none; touch-action:none; }
 .vm-chip.is-dragging{ opacity:.55; cursor:grabbing; box-shadow:0 2px 8px rgba(0,0,0,.18); }
 .vm-chip.is-over-before::before,
