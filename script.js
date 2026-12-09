@@ -3961,6 +3961,8 @@ function applySiteSettings(cfg){
           '<details class="faq-item"><summary>' + escapeHtml(String(i.q).trim()) + '</summary><p class="faq-answer">' + siteLines(String(i.a).trim()) + '</p></details>').join(''));
       }
     }
+    // แบนเนอร์รูปที่อัปโหลด (สไลด์ถัดจากแบนเนอร์เดิม)
+    hcarInit();
     // ป๊อปอัปตอนเปิดเว็บ
     const pp = cfg.popup;
     if(pp && typeof pp === 'object'){
@@ -5092,7 +5094,7 @@ function dtHeroSchedule(){
   clearTimeout(dtHeroTimer);
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('no-anim')) return;
   dtHeroTimer = setTimeout(() => {
-    if(!document.hidden) dtHeroShow(dtHeroIdx + 1);
+    if(!document.hidden && !hcarAway) dtHeroShow(dtHeroIdx + 1); // ระหว่างโชว์รูปแบนเนอร์ที่อัปโหลด ไม่ต้องสลับสินค้าในแบนเนอร์เดิมเปลืองเครื่อง
     dtHeroSchedule();
   }, DT_HERO_MS);
 }
@@ -5119,6 +5121,149 @@ function dtHeroInit(){
   dtHeroShow(0);
   dtHeroSchedule();
 }
+/* =========================================================
+   แบนเนอร์รูปที่อัปโหลดจากหลังบ้าน (แต่งหน้าร้าน › แบนเนอร์) — เลื่อนอัตโนมัติ
+   สไลด์ที่ 1 = แบนเนอร์เดิม (#dtHero: ข้อความ + รูปสินค้า + รีวิว) เสมอ ไม่ถูกแก้/ซ่อน/ลบ
+   สไลด์ถัดไป = รูปที่อัปโหลด วางซ้อนทับแบนเนอร์เดิมในกรอบเดียวกัน (ความสูงคงที่ตามแบนเนอร์เดิม · รูปตัดขอบแบบ cover)
+   ค่าเก็บใน siteJson.banner = { on, sec, slides:[{ src, link, on }] }
+   ปิดสวิตช์ / ไม่มีรูปที่เปิดอยู่ / ไม่เคยตั้งค่า → ไม่สร้างอะไร หน้าร้านเหมือนเดิมทุกอย่าง
+   ลิงก์รับเฉพาะ https:// เปิดแท็บใหม่ · ไม่มีลิงก์ = กดแล้วไม่เกิดอะไร
+   ย้อนกลับ: ลบบล็อกนี้ + #heroCar ใน index.html + บล็อก .hcar ใน style.css + เรียก hcarInit() ใน applySiteSettings
+   ========================================================= */
+var hcarList = [], hcarIdx = 0, hcarTimer = null, hcarSig = '', hcarMs = 5000, hcarAway = false, hcarHover = false, hcarTone = [];
+function hcarReadCfg(){
+  const b = SITE_CFG && SITE_CFG.banner;
+  if(!b || typeof b !== 'object' || b.on === false || !Array.isArray(b.slides)) return { list: [], ms: 5000 };
+  const safeLink = u => { u = String(u || '').trim(); return /^https:\/\/[^\s"'<>\\]+$/i.test(u) ? u : ''; };
+  const list = b.slides.filter(x => x && x.on !== false).map(x => ({ src: siteSafeSrc(x.src), link: safeLink(x.link) })).filter(x => x.src);
+  const sec = Math.min(30, Math.max(2, Math.round(Number(b.sec)) || 5));
+  return { list, ms: sec * 1000 };
+}
+/* วัดความสว่างของแถบบนสุดของรูป (ส่วนที่อยู่ใต้เมนูโปร่งใส) เพื่อเลือกสีตัวอักษรเมนูอัตโนมัติ (จอคอมเท่านั้น)
+   สว่าง → ตัวอักษรชมพูเดิม · เข้ม → ตัวอักษรขาว · อ่านพิกเซลไม่ได้ (CORS) → ชมพู + เฉดขาวจางๆ ที่ขอบบนรูป
+   เกณฑ์ 0.455 = จุดที่ตัวอักษรขาวกับชมพูอ่านได้ชัดพอๆ กัน (คำนวณจากค่าความสว่างแบบ WCAG) */
+function hcarMeasure(src){
+  return new Promise(res => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => {
+      try{
+        const hero = document.getElementById('dtHero');
+        const W = (hero && hero.clientWidth) || window.innerWidth;
+        const H = (hero && hero.clientHeight) || Math.round(W / 2.4);
+        const sc = Math.max(W / im.naturalWidth, H / im.naturalHeight);             // cover
+        const sw = Math.min(im.naturalWidth, W / sc);
+        const sx = Math.max(0, (im.naturalWidth - sw) / 2), sy = Math.max(0, (im.naturalHeight - H / sc) / 2);
+        const sh = Math.min(im.naturalHeight - sy, 68 / sc);                          // 68px = ความสูงแถบเมนู
+        const cw = 64, ch = Math.max(4, Math.round(cw * sh / sw));
+        const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        const cx = cv.getContext('2d', { willReadFrequently:true });
+        cx.fillStyle = '#FCEEF2'; cx.fillRect(0, 0, cw, ch);                          // รูปโปร่งใสจะเห็นพื้นชมพูอ่อนด้านหลัง
+        cx.drawImage(im, sx, sy, sw, sh, 0, 0, cw, ch);
+        const d = cx.getImageData(0, 0, cw, ch).data;
+        const lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+        let sum = 0, n = 0;
+        for(let k = 0; k < d.length; k += 4){ sum += 0.2126 * lin(d[k]) + 0.7152 * lin(d[k + 1]) + 0.0722 * lin(d[k + 2]); n++; }
+        res(n && sum / n < 0.455 ? 'dark' : (n ? 'light' : 'unk'));
+      }catch(_){ res('unk'); }
+    };
+    im.onerror = () => res('unk');
+    im.src = src;
+  });
+}
+function hcarApplyTone(){
+  const t = hcarIdx > 0 ? (hcarTone[hcarIdx - 1] || 'unk') : 'light';
+  document.documentElement.classList.toggle('hcar-tone-dark', t === 'dark');
+}
+function hcarMeasureAll(){
+  if(!hcarList.length || !window.matchMedia('(min-width:860px)').matches) return;
+  const sig = hcarSig;
+  hcarList.forEach((x, i) => hcarMeasure(x.src).then(t => {
+    if(sig !== hcarSig) return;                 // ตั้งค่าใหม่ไปแล้ว ทิ้งผลเก่า
+    hcarTone[i] = t;
+    const el = document.querySelectorAll('#heroCarSlides .hcar-slide')[i];
+    if(el){ el.classList.remove('tone-dark', 'tone-light', 'tone-unk'); el.classList.add('tone-' + t); }
+    if(hcarIdx === i + 1) hcarApplyTone();
+  }));
+}
+function hcarShow(i){
+  const root = document.getElementById('heroCar');
+  if(!root || root.hidden) return;
+  const total = hcarList.length + 1;           // +1 = แบนเนอร์เดิม (ลำดับ 0)
+  i = ((i % total) + total) % total;
+  hcarIdx = i;
+  root.querySelectorAll('.hcar-slide').forEach((el, k) => el.classList.toggle('on', k === i - 1));
+  root.querySelectorAll('.hcar-dot').forEach((el, k) => { el.classList.toggle('on', k === i); if(k === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  hcarAway = i > 0;
+  document.documentElement.classList.toggle('hcar-up', hcarAway);
+  hcarApplyTone();                                                   // สลับสีตัวอักษรเมนูตามความสว่างของรูปที่โชว์อยู่
+  if(window.sfbBarUpdate) window.sfbBarUpdate();
+}
+function hcarSchedule(){
+  clearTimeout(hcarTimer);
+  if(!hcarList.length) return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('no-anim')) return; // ผู้ใช้ลดแอนิเมชัน: ไม่เลื่อนเอง ใช้จุด/ปัดแทน
+  hcarTimer = setTimeout(() => {
+    if(!document.hidden && !hcarHover) hcarShow(hcarIdx + 1);
+    hcarSchedule();
+  }, hcarMs);
+}
+function hcarInit(){
+  const root = document.getElementById('heroCar');
+  const box = document.getElementById('heroCarSlides');
+  const dots = document.getElementById('heroCarDots');
+  if(!root || !box || !dots) return;
+  const cfg = hcarReadCfg();
+  const sig = cfg.ms + '|' + JSON.stringify(cfg.list);
+  if(sig === hcarSig) return;                  // ค่าเดิม ไม่ต้องสร้างใหม่ (กันสไลด์รีเซ็ตเวลาโหลดข้อมูลซ้ำ)
+  hcarSig = sig; hcarList = cfg.list; hcarMs = cfg.ms;
+  clearTimeout(hcarTimer);
+  hcarIdx = 0; hcarAway = false; hcarTone = [];
+  document.documentElement.classList.remove('hcar-up', 'hcar-tone-dark');
+  if(!hcarList.length){
+    root.hidden = true; box.innerHTML = ''; dots.innerHTML = '';
+    if(window.sfbBarUpdate) window.sfbBarUpdate();
+    return;
+  }
+  box.innerHTML = hcarList.map((x, i) => {
+    const img = `<img src="${escapeHtmlText(x.src)}" alt="แบนเนอร์ ${i + 1}" ${i ? 'loading="lazy" ' : ''}decoding="async" draggable="false">`;
+    return x.link
+      ? `<a class="hcar-slide tone-unk has-link" href="${escapeHtmlText(x.link)}" target="_blank" rel="noopener noreferrer">${img}</a>`
+      : `<div class="hcar-slide tone-unk">${img}</div>`;
+  }).join('');
+  dots.innerHTML = Array.from({ length: hcarList.length + 1 }, (_, k) =>
+    `<button type="button" class="hcar-dot${k ? '' : ' on'}" data-k="${k}" aria-label="${k ? 'แบนเนอร์ ' + k : 'แบนเนอร์หลัก'}"></button>`).join('');
+  root.hidden = false;
+  hcarShow(0);
+  hcarSchedule();
+  hcarMeasureAll();
+}
+(function hcarEvents(){
+  const hero = document.getElementById('dtHero');
+  const dots = document.getElementById('heroCarDots');
+  if(!hero || !dots) return;
+  dots.addEventListener('click', e => {
+    const b = e.target.closest('.hcar-dot'); if(!b) return;
+    hcarShow(+b.dataset.k); hcarSchedule();
+  });
+  // ย่อ/ขยายหน้าต่าง → กรอบรูปเปลี่ยน ส่วนที่อยู่ใต้เมนูเปลี่ยน วัดความสว่างใหม่
+  let rzT = null;
+  window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(hcarMeasureAll, 300); });
+  // ชี้เมาส์ค้างบนแบนเนอร์ → หยุดเลื่อนชั่วคราว
+  hero.addEventListener('mouseenter', () => { hcarHover = true; });
+  hero.addEventListener('mouseleave', () => { hcarHover = false; });
+  // ปัดซ้าย/ขวาบนมือถือ (เลื่อนหน้าแนวตั้งยังทำงานปกติ)
+  let sx = 0, sy = 0, tracking = false;
+  hero.addEventListener('touchstart', e => {
+    if(!hcarList.length || e.touches.length !== 1){ tracking = false; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true;
+  }, { passive:true });
+  hero.addEventListener('touchend', e => {
+    if(!tracking) return; tracking = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if(Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5){ hcarShow(hcarIdx + (dx < 0 ? 1 : -1)); hcarSchedule(); }
+  }, { passive:true });
+})();
 /* ---------- เมนูบนโปร่งใสตอนอยู่บนแบนเนอร์ (จอคอม) ----------
    โปร่งใส (.bar-clear) เมื่ออยู่บนสุด (เลื่อนไม่เกิน 10px) และแบนเนอร์ยังอยู่ใต้แถบ
    เลื่อนลง หรือแบนเนอร์ซ่อน/เลื่อนพ้นแถบ → พื้นขาวตามปกติ · มือถือไม่ทำงาน
@@ -5138,6 +5283,7 @@ function dtHeroInit(){
     bar.classList.toggle('bar-clear', clear);
   }
   function req(){ if(!ticking){ ticking = true; requestAnimationFrame(update); } }
+  window.sfbBarUpdate = req;
   window.addEventListener('scroll', req, { passive:true });
   window.addEventListener('resize', req);
   if('ResizeObserver' in window) new ResizeObserver(req).observe(hero);

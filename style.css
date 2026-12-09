@@ -3934,3 +3934,50 @@ html[data-theme] #dtHero::after{
     background:repeating-linear-gradient(135deg, var(--theme-rb-a) 0 7px, var(--theme-rb-b) 7px 14px);
   }
 }
+
+/* =========================================================
+   แบนเนอร์รูปที่อัปโหลดจากหลังบ้าน (วางซ้อนใน #dtHero · แบนเนอร์เดิมเป็นสไลด์แรกเสมอ)
+   ความสูงคงที่ตามแบนเนอร์เดิม · รูปตัดขอบแบบ cover · จอคอมรูปขึ้นไปอยู่หลังเมนูโปร่งใส (สีตัวอักษรเมนูปรับอัตโนมัติ)
+   ไม่มีรูป/ปิดสวิตช์ → #heroCar ถูกซ่อน (hidden) ไม่มีผลกับหน้าร้านเดิม
+   ย้อนกลับ: ลบบล็อกนี้ + #heroCar ใน index.html + บล็อก hcar ใน script.js
+   ========================================================= */
+.hcar{position:absolute; inset:0; z-index:8; pointer-events:none;}
+.hcar-slides{position:absolute; inset:0;}
+.hcar-slide{
+  position:absolute; inset:0; display:block; overflow:hidden; background:#FCEEF2;
+  opacity:0; visibility:hidden; transition:opacity .7s ease, visibility 0s linear .7s;
+}
+.hcar-slide.on{opacity:1; visibility:visible; pointer-events:auto; transition:opacity .7s ease;}
+.hcar-slide.has-link{cursor:pointer;}
+.hcar-slide.has-link:focus-visible{outline:3px solid #fff; outline-offset:-6px; box-shadow:inset 0 0 0 3px var(--plum, #58001e);}
+.hcar-slide img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; -webkit-user-drag:none; user-select:none;}
+.hcar-dots{
+  position:absolute; left:50%; bottom:8px; transform:translateX(-50%); display:flex; align-items:center;
+  padding:0 5px; border-radius:999px; background:rgba(0,0,0,0.26); pointer-events:auto;
+}
+.hcar-dot{position:relative; width:22px; height:22px; padding:0; border:0; background:transparent; cursor:pointer; -webkit-tap-highlight-color:transparent;}
+.hcar-dot::before{
+  content:""; position:absolute; left:50%; top:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border-radius:50%;
+  background:rgba(255,255,255,0.6); transition:transform .2s ease, background .2s ease;
+}
+.hcar-dot.on::before{background:#fff; transform:scale(1.25);}
+.hcar-dot:focus-visible{outline:2px solid #fff; outline-offset:-2px; border-radius:8px;}
+@media (min-width:860px){
+  .hcar-dots{bottom:14px;}
+  /* เมนูบนโปร่งใสตลอด: รูปเต็มกรอบขึ้นไปอยู่หลังเมนู · เฉดบางๆ ที่ขอบบนช่วยให้ตัวอักษรเมนูอ่านออก
+     tone-dark = รูปเข้ม (เฉดดำจาง) · tone-unk = วัดความสว่างไม่ได้/กำลังวัด (เฉดขาวจาง + ตัวอักษรชมพู) · tone-light = รูปสว่าง ไม่ต้องมีเฉด */
+  .hcar-slide::before{content:""; position:absolute; left:0; right:0; top:0; height:calc(var(--hero-bar-h, 68px) + 28px); z-index:1; pointer-events:none; opacity:0;}
+  .hcar-slide.tone-dark::before{opacity:1; background:linear-gradient(180deg, rgba(0,0,0,0.34), rgba(0,0,0,0));}
+  .hcar-slide.tone-unk::before{opacity:1; background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0));}
+  /* ตัวอักษรเมนูเปลี่ยนเป็นขาวเมื่อรูปที่โชว์อยู่เข้ม (JS ใส่คลาส hcar-tone-dark ที่ <html>) · เฉพาะตอนเมนูโปร่งใส · ไม่แตะเมนูย่อย/ปุ่มทักแชต */
+  #searchCartBar .dt-link, #searchCartBar .brand-name{transition:color .4s ease, background .15s ease;}
+  html.hcar-tone-dark #searchCartBar.bar-clear .dt-link,
+  html.hcar-tone-dark #searchCartBar.bar-clear .brand-name{color:#fff; text-shadow:0 1px 6px rgba(0,0,0,0.35);}
+  html.hcar-tone-dark #searchCartBar.bar-clear .dt-link:hover{color:#fff; background:rgba(255,255,255,0.2);}
+  html.hcar-tone-dark #searchCartBar.bar-clear .dt-link.active{color:#fff; background:rgba(255,255,255,0.22);}
+  html.hcar-tone-dark #searchCartBar.bar-clear .brand-mark img{filter:drop-shadow(0 0 5px rgba(255,255,255,0.95)) drop-shadow(0 0 2px rgba(255,255,255,0.9));}
+}
+@media (prefers-reduced-motion:reduce){
+  .hcar-slide, .hcar-slide.on{transition:none;}
+  .hcar-dot::before{transition:none;}
+}

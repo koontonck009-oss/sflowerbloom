@@ -5604,6 +5604,7 @@ function siteDefaults(){
     logo: '',
     footer: '',
     theme: { main: SITE_DEFAULT_COLOR },
+    banner: { on: true, sec: 5, slides: [] },
     popup: { on: true, slides: [{ src: 'images/orderprocess.png', on: true }] },
     reviews: { on: true, title: 'รีวิวจากลูกค้า' },
     faq: { on: true, title: 'คำถามที่พบบ่อย (FAQ)', items: clone(SITE_DEFAULT_FAQ) }
@@ -5614,12 +5615,16 @@ function siteMerge(saved){
   if(!saved) return d;
   const pick = (a, b) => Object.assign({}, a, (b && typeof b === 'object' && !Array.isArray(b)) ? b : {});
   d.shop = pick(d.shop, saved.shop);
-  d.reviews = pick(d.reviews, saved.reviews); d.faq = pick(d.faq, saved.faq); d.popup = pick(d.popup, saved.popup);
+  d.reviews = pick(d.reviews, saved.reviews); d.faq = pick(d.faq, saved.faq); d.popup = pick(d.popup, saved.popup); d.banner = pick(d.banner, saved.banner);
   d.logo = typeof saved.logo === 'string' ? saved.logo : '';
   d.footer = typeof saved.footer === 'string' ? saved.footer : '';
   if(saved.theme && /^#[0-9a-f]{6}$/i.test(String(saved.theme.main || ''))) d.theme.main = saved.theme.main;
   const cleanList = a => a.map(b => ({ src: String((b && b.src) || '').trim(), on: !(b && b.on === false) })).filter(b => b.src);
   d.popup.slides = Array.isArray(saved.popup && saved.popup.slides) ? cleanList(saved.popup.slides) : d.popup.slides;
+  d.banner.slides = Array.isArray(saved.banner && saved.banner.slides)
+    ? saved.banner.slides.map(b => ({ src: String((b && b.src) || '').trim(), link: String((b && b.link) || '').trim(), on: !(b && b.on === false) })).filter(b => b.src)
+    : [];
+  d.banner.sec = Math.min(30, Math.max(2, Math.round(Number(d.banner.sec)) || 5));
   d.faq.items = Array.isArray(d.faq.items) ? d.faq.items.map(i => ({ q: String((i && i.q) || ''), a: String((i && i.a) || '') })) : clone(SITE_DEFAULT_FAQ);
   return d;
 }
@@ -5712,9 +5717,9 @@ function siteProbe(src){ return new Promise(res => { const im = new Image(); im.
 function siteThumbSrc(src){ return siteBlobUrls[src] || src; }
 
 /* ───── เปิด / ปิด / แท็บ ───── */
-const SITE_TABS = [['popup', 'ป๊อปอัป'], ['brand', 'ชื่อ · โลโก้ · สี'], ['faq', 'FAQ'], ['reviews', 'รีวิว']];
+const SITE_TABS = [['banner', 'แบนเนอร์'], ['popup', 'ป๊อปอัป'], ['brand', 'ชื่อ · โลโก้ · สี'], ['faq', 'FAQ'], ['reviews', 'รีวิว']];
 function openSiteModal(){
-  site = { tab: 'popup', cfg: siteMerge(siteCfgSaved), dirty: false, uploaded: false };
+  site = { tab: 'banner', cfg: siteMerge(siteCfgSaved), dirty: false, uploaded: false };
   $('siteScrim').hidden = false;
   siteHint('');
   renderSiteModal();
@@ -5731,13 +5736,13 @@ function siteHint(msg, isErr){
   el.classList.toggle('is-info', !isErr);
 }
 function siteTouch(key){ site.dirty = true; if(!$('siteHint').textContent) siteHint('มีการแก้ไขที่ยังไม่ได้บันทึก'); }
-function siteListRef(key){ return site.cfg.popup.slides; }
+function siteListRef(key){ return key === 'banner' ? site.cfg.banner.slides : site.cfg.popup.slides; }
 
 function renderSiteModal(){
   if(!site) return;
   $('siteTabs').innerHTML = SITE_TABS.map(([k, n]) => `<button type="button" class="om-tab${site.tab === k ? ' is-active' : ''}" data-tab="${k}" role="tab">${n}</button>`).join('');
   const body = $('siteBody'), top = body.scrollTop;
-  const fn = { popup: siteTabPopup, brand: siteTabBrand, faq: siteTabFaq, reviews: siteTabReviews }[site.tab];
+  const fn = { banner: siteTabBanner, popup: siteTabPopup, brand: siteTabBrand, faq: siteTabFaq, reviews: siteTabReviews }[site.tab];
   body.innerHTML = fn();
   body.scrollTop = top;
 }
@@ -5748,9 +5753,10 @@ const stCheck = (path, on, label) => `<label class="st-check"><input type="check
 /* รายการรูปของป๊อปอัป */
 function siteListHtml(key){
   const list = siteListRef(key);
-  const rows = list.map((b, i) => `<div class="st-row${b.on ? '' : ' is-off'}" data-i="${i}">
+  const isBn = key === 'banner';
+  const rows = list.map((b, i) => `<div class="st-row${b.on ? '' : ' is-off'}${isBn ? ' is-banner' : ''}" data-i="${i}">
     ${thumbHtml(siteThumbSrc(b.src), 'st-thumb')}
-    <div class="st-path"><b>รูป ${i + 1}</b><code>${esc(b.src)}</code></div>
+    <div class="st-path"><b>รูป ${i + 1}</b><code>${esc(b.src)}</code>${isBn ? `<input type="text" class="st-link" data-link="${i}" value="${esc(b.link || '')}" placeholder="ลิงก์เมื่อกดที่รูป เช่น https://… (ไม่ใส่ = กดแล้วไม่เกิดอะไร)" inputmode="url" autocomplete="off">` : ''}</div>
     <div class="st-acts">
       <label class="st-check"><input type="checkbox" data-on="${key}" data-i="${i}"${b.on ? ' checked' : ''}> แสดง</label>
       <button type="button" class="st-ico" data-act="up" data-key="${key}" data-i="${i}" ${i === 0 ? 'disabled' : ''} title="เลื่อนขึ้น" aria-label="เลื่อนขึ้น">↑</button>
@@ -5760,6 +5766,13 @@ function siteListHtml(key){
   return `<div class="st-list">${rows || '<p class="st-empty">ยังไม่มีรูปในรายการ</p>'}</div>
     <div class="rv-drop" id="siteDrop" data-key="${key}" tabindex="0" role="button"><b>ลากรูปมาวางที่นี่</b><span>หรือคลิกเพื่อเลือกรูป (เลือกได้หลายรูป)</span></div>
     <div class="st-addpath"><input type="text" id="siteAddPath" data-key="${key}" placeholder="หรือพิมพ์ชื่อไฟล์ที่มีอยู่แล้ว เช่น images/orderprocess.png"><button type="button" class="btn btn-ghost btn-sm" data-act="addpath" data-key="${key}">เพิ่มจากชื่อไฟล์</button></div>`;
+}
+function siteTabBanner(){
+  return `<p class="st-note">แบนเนอร์เดิม (ข้อความ + รูปสินค้า + รีวิว) เป็นสไลด์แรกเสมอ ไม่หายไป · รูปที่อัปโหลดจะเลื่อนต่อจากนั้นอัตโนมัติ ทั้งจอคอมและมือถือ · ปิดสวิตช์หรือไม่มีรูปที่เปิดอยู่ = แสดงแบนเนอร์เดิมอย่างเดียว</p>
+    ${stCheck('banner.on', site.cfg.banner.on, 'แสดงรูปแบนเนอร์ที่อัปโหลด')}
+    ${stField('ความเร็วการเลื่อน (วินาทีต่อสไลด์)', `<input type="number" min="2" max="30" step="1" inputmode="numeric" data-path="banner.sec" value="${esc(site.cfg.banner.sec)}">`, 'ตั้งได้ 2–30 วินาที')}
+    ${siteListHtml('banner')}
+    <p class="st-note st-note-tip">ขนาดรูปที่แนะนำ: กว้างประมาณ 2.4 : 1 (เช่น 1920×800) ใช้รูปเดียวทั้งสองจอ · วางข้อความสำคัญไว้กลางรูป เพราะขอบบน-ล่างหรือซ้าย-ขวาอาจถูกตัดตามขนาดหน้าจอ · ลิงก์ต้องขึ้นต้นด้วย https:// และจะเปิดในแท็บใหม่</p>`;
 }
 function siteTabPopup(){
   return `<p class="st-note">รูปที่เด้งขึ้นตอนเปิดเว็บ (เช่น ขั้นตอนการสั่งซื้อ) · มือถือเด้งวันละครั้ง คอมเด้งทุกครั้ง</p>
@@ -5813,7 +5826,7 @@ async function siteUploadFiles(list, key){
   if(!site || !files.length){ if(list && list.length) toast('ไม่พบไฟล์รูป ลากไฟล์ .jpg .png .webp มาวาง', true); return; }
   const drop = $('siteDrop'); if(drop) drop.classList.add('is-busy');
   try{
-    const sub = 'popup', useSb = sbOn();
+    const isBn = key === 'banner', sub = isBn ? 'banner' : 'popup', useSb = sbOn();
     let dir = null;
     if(useSb){ try{ await sbEnsureSession(); }catch(e){ toast(sbErrText(e), true); return; } }
     else{ dir = await siteDir(sub); if(!dir) return; }
@@ -5821,12 +5834,12 @@ async function siteUploadFiles(list, key){
     let added = 0, padded = 0; const fails = [];
     for(const f of files){
       try{
-        const r = await siteDrawBlob(f, useSb ? 1200 : 1600, 'jpg', useSb ? 0.8 : 0.86);
-        const name = `popup-${tag}${added}.jpg`;
+        const r = await siteDrawBlob(f, isBn ? 1920 : (useSb ? 1200 : 1600), 'jpg', useSb ? 0.8 : 0.86);
+        const name = `${sub}-${tag}${added}.jpg`;
         let path;
         if(useSb){ path = await sbUpload(r.blob, `site/${name}`); }
         else{ await siteWrite(dir, name, r.blob); path = `images/${sub}/${name}`; siteBlobUrls[path] = URL.createObjectURL(r.blob); }
-        siteListRef(key).push({ src: path, on: true });
+        siteListRef(key).push(isBn ? { src: path, link: '', on: true } : { src: path, on: true });
         added++; if(r.padded) padded++;
       }catch(e){ fails.push(f.name + (useSb ? ' (' + sbErrText(e) + ')' : '')); }
     }
@@ -5844,7 +5857,7 @@ async function siteAddByPath(key){
   if(p.includes('..') || /[\s"'<>\\]/.test(p)){ toast('ชื่อไฟล์ไม่ถูกต้อง (ห้ามมีช่องว่างหรืออักขระพิเศษ)', true); return; }
   if(!(await siteProbe(p))){ toast('ไม่พบไฟล์นี้บนเว็บ: ' + p + ' — ถ้าเพิ่งวางไฟล์ ต้องลากขึ้น GitHub ก่อน', true); return; }
   if(siteListRef(key).some(b => b.src === p)){ toast('มีรูปนี้ในรายการแล้ว', true); return; }
-  siteListRef(key).push({ src: p, on: true });
+  siteListRef(key).push(key === 'banner' ? { src: p, link: '', on: true } : { src: p, on: true });
   siteTouch(key); renderSiteModal();
 }
 async function siteUploadLogo(file){
@@ -5874,6 +5887,7 @@ function siteClean(c){
   if(String(c.footer || '').trim()) out.footer = String(c.footer).trim();
   if(c.theme.main.toLowerCase() !== SITE_DEFAULT_COLOR.toLowerCase()) out.theme = { main: c.theme.main.toUpperCase(), vars: siteDerivePalette(c.theme.main) };
   if(siteCfgSaved && festivalValid(siteCfgSaved.festival)) out.festival = siteCfgSaved.festival;   // สวิตช์ธีมตามเทศกาล (ตั้งในหน้าต่างตั้งค่าร้าน) ต้องไม่หายตอนบันทึกแต่งหน้าร้าน
+  out.banner = { on: c.banner.on !== false, sec: Math.min(30, Math.max(2, Math.round(Number(c.banner.sec)) || 5)), slides: c.banner.slides.map(b => ({ src: b.src, link: String(b.link || '').trim(), on: b.on !== false })) };
   out.popup = { on: c.popup.on !== false, slides: c.popup.slides.map(b => ({ src: b.src, on: b.on !== false })) };
   out.reviews = { on: c.reviews.on !== false, title: String(c.reviews.title || '').trim() };
   out.faq = {
@@ -5884,6 +5898,13 @@ function siteClean(c){
 }
 async function saveSite(){
   if(!site) return;
+  const badLink = site.cfg.banner.slides.findIndex(b => String(b.link || '').trim() && !/^https:\/\/[^\s"'<>\\]+$/i.test(String(b.link).trim()));
+  if(badLink >= 0){
+    site.tab = 'banner'; renderSiteModal();
+    siteHint(`ลิงก์ของรูป ${badLink + 1} ไม่ถูกต้อง — ต้องขึ้นต้นด้วย https:// (หรือเว้นว่างถ้าไม่ต้องการลิงก์)`, true);
+    const bad = document.querySelector(`#siteBody [data-link="${badLink}"]`); if(bad){ bad.classList.add('is-bad'); bad.focus(); }
+    return;
+  }
   const cfg = siteClean(site.cfg);
   const json = JSON.stringify(cfg);
   if(new Blob([json]).size > 60000){ siteHint('ข้อมูลแต่งหน้าร้านใหญ่เกินไป ลองลดข้อความ FAQ', true); return; }
@@ -6083,6 +6104,7 @@ $('siteSave').addEventListener('click', saveSite);
 $('siteTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(b && site){ site.tab = b.dataset.tab; renderSiteModal(); } });
 $('siteBody').addEventListener('input', e => {
   const el = e.target; if(!site) return;
+  if(el.dataset.link !== undefined){ const it = site.cfg.banner.slides[+el.dataset.link]; if(it){ it.link = el.value; siteTouch('banner'); el.classList.remove('is-bad'); } return; }
   if(el.id === 'siteColor'){ site.cfg.theme.main = el.value; siteTouch(); const pal = siteDerivePalette(el.value), box = document.querySelector('#siteBody .st-pal'); if(box) box.innerHTML = ['sage', 'sageDark', 'rose', 'roseDark', 'peach', 'cream'].map(k => `<i style="background:${pal[k]}"></i>`).join(''); return; }
   if(el.dataset.path && el.type !== 'checkbox'){ setPath(site.cfg, el.dataset.path, el.value); siteTouch(); }
 });
@@ -6120,7 +6142,7 @@ $('siteBody').addEventListener('keydown', e => {
 ['dragover', 'dragenter'].forEach(ev => $('siteBody').addEventListener(ev, e => { const d = e.target.closest('#siteDrop'); if(d){ e.preventDefault(); d.classList.add('is-over'); } }));
 ['dragleave', 'drop'].forEach(ev => $('siteBody').addEventListener(ev, e => { const d = e.target.closest('#siteDrop'); if(d) d.classList.remove('is-over'); }));
 $('siteBody').addEventListener('drop', e => { const d = e.target.closest('#siteDrop'); if(d){ e.preventDefault(); siteUploadFiles(e.dataTransfer.files, d.dataset.key); } });
-$('siteFile').addEventListener('change', e => { const el = e.target; siteUploadFiles(el.files, 'popup').then(() => { el.value = ''; }); });
+$('siteFile').addEventListener('change', e => { const el = e.target; siteUploadFiles(el.files, el.dataset.key || 'popup').then(() => { el.value = ''; }); });
 $('siteLogoFile').addEventListener('change', e => { const f = e.target.files[0]; siteUploadLogo(f).then(() => { e.target.value = ''; }); });
 
 boot();
