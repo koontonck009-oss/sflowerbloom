@@ -51,6 +51,7 @@
                     cardMenuOrder.value = null;
                     if (!o) return;
                     if (action === 'print') printSingleWorkOrder(o);
+                    else if (action === 'label') printShippingLabel(o);
                     else if (action === 'tracking') openTrackingModal(o);
                     else if (action === 'delete') confirmDelete(o);
                     else if (action === 'addItem') openQuickEdit('addItem', o);
@@ -849,7 +850,7 @@
                         ? orders.value.filter(o => orderMonthOf(o) === key && o.status !== 'cancelled').slice().sort(mcSort)
                         : [];
                     isMonthlyCoverOpen.value = false;
-                    computePrintScales().then(() => { window.print(); });
+                    computePrintScales().then(() => { printNow(); });
                 }
                 const queueOpen = ref(true);
                 const todayQueue = computed(() => {
@@ -1496,7 +1497,7 @@
                     monthlyCover.value = null;
                     ordersToPrint.value = [order];
                     computePrintScales().then(() => {
-                        window.print();
+                        printNow();
                     });
                 }
 
@@ -1508,12 +1509,12 @@
                     monthlyCover.value = null;
                     ordersToPrint.value = orders.value.filter(o => selectedForPrint.value.includes(o.id));
                     computePrintScales().then(() => {
-                        window.print();
+                        printNow();
                     });
                 }
 
                 function openReceiptModal(order) { receiptTarget.value = order; }
-                function triggerPrintReceipt() { window.print(); }
+                function triggerPrintReceipt() { printNow(); }
 
                 // Customer Notification Message Functions
                 function openMessageModal(order) {
@@ -1876,6 +1877,227 @@
                         console.error('Save QR error:', e);
                         showToast('บันทึกรูป QR ไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
                     } finally { qrUploading.value = false; }
+                }
+
+                // ---------- ใบจ่าหน้า + ป้ายระวังพัสดุเสียหาย (A4 แนวนอน: ซ้าย = ใบจ่าหน้า, ขวา = ป้าย) ----------
+                // ข้อมูลผู้ส่ง: settings/shipping-label.json · รูปป้าย: settings/fragile-label.png (bucket order-photos เดียวกับรูป QR, ใช้ร่วมกันทุกเครื่อง)
+                // ยังไม่ได้อัปโหลดรูปป้าย → ใช้ป้ายสำเร็จรูป "ระวังพัสดุเสียหาย" แทน
+                const LBL_JSON_PATH = 'settings/shipping-label.json';
+                const LBL_IMG_PATH = 'settings/fragile-label.png';
+                const LBL_LOCAL_KEY = 'sfb-shipping-label';
+                const LBL_IMG_MAX_SIDE = 1800;          // ด้านยาวสุดของรูปป้าย (ครึ่ง A4 ชัดพอ ไฟล์ไม่ใหญ่เกิน)
+                const labelSender = ref({ name: '', phone: '', address: '' });
+                const isLabelSettingsOpen = ref(false);
+                const labelSaving = ref(false);
+                const labelImgUrl = ref('');            // รูปป้ายที่บันทึกไว้ (blob URL) · ว่าง = ใช้ป้ายสำเร็จรูป
+                const labelImgLoading = ref(false);
+                const labelImgPending = ref(null);      // { blob, url } รูปที่เพิ่งเลือก รอกดบันทึก
+                const labelImgUploading = ref(false);
+                const labelDelAsk = ref(false);         // กดลบครั้งแรก → ถามยืนยันในปุ่ม
+                const labelOrder = ref(null);           // ออเดอร์ที่กำลังพิมพ์ใบจ่าหน้า
+                let labelSettingsPromise = null, labelImgPromise = null, labelDelTimer = null, labelPrintStyle = null;
+
+                function cleanLabelSender(j) {
+                    const s = (v, n) => String(v == null ? '' : v).slice(0, n);
+                    return { name: s(j && j.name, 80), phone: s(j && j.phone, 40), address: s(j && j.address, 300) };
+                }
+                try { const raw = localStorage.getItem(LBL_LOCAL_KEY); if (raw) labelSender.value = cleanLabelSender(JSON.parse(raw)); } catch (e) {}
+
+                function loadLabelSettings(force) {
+                    if (labelSettingsPromise && !force) return labelSettingsPromise;
+                    const st = qrStorage();
+                    if (!st) return Promise.resolve();
+                    const p = (async () => {
+                        try {
+                            const { data, error } = await st.download(LBL_JSON_PATH);
+                            if (error || !data) return; // ยังไม่เคยตั้งค่า → ใช้ค่าในเครื่อง (ถ้ามี)
+                            const j = cleanLabelSender(JSON.parse(await data.text()));
+                            labelSender.value = j;
+                            try { localStorage.setItem(LBL_LOCAL_KEY, JSON.stringify(j)); } catch (e) {}
+                        } catch (e) { labelSettingsPromise = null; }
+                    })();
+                    labelSettingsPromise = p;
+                    return p;
+                }
+                function setLabelImg(blob) {
+                    if (labelImgUrl.value) { try { URL.revokeObjectURL(labelImgUrl.value); } catch (e) {} }
+                    labelImgUrl.value = blob ? URL.createObjectURL(blob) : '';
+                }
+                function loadLabelImage(force) {
+                    if (labelImgPromise && !force) return labelImgPromise;
+                    const st = qrStorage();
+                    if (!st) return Promise.resolve();
+                    const p = (async () => {
+                        try {
+                            const { data, error } = await st.download(LBL_IMG_PATH);
+                            if (error || !data) { setLabelImg(null); return; } // ยังไม่เคยอัปโหลด → ป้ายสำเร็จรูป
+                            setLabelImg(data.type === 'image/png' ? data : new Blob([data], { type: 'image/png' }));
+                        } catch (e) { labelImgPromise = null; }
+                    })();
+                    labelImgPromise = p;
+                    return p;
+                }
+                async function openLabelSettings() {
+                    isLabelSettingsOpen.value = true;
+                    labelImgPending.value = null;
+                    labelDelAsk.value = false;
+                    labelImgLoading.value = true;
+                    await Promise.all([loadLabelSettings(true), loadLabelImage(true)]);
+                    labelImgLoading.value = false;
+                }
+                function closeLabelSettings() {
+                    if (labelSaving.value || labelImgUploading.value) return;
+                    if (labelImgPending.value) { try { URL.revokeObjectURL(labelImgPending.value.url); } catch (e) {} }
+                    labelImgPending.value = null;
+                    labelDelAsk.value = false;
+                    isLabelSettingsOpen.value = false;
+                }
+                async function saveLabelSender() {
+                    const j = cleanLabelSender(labelSender.value);
+                    j.name = j.name.trim(); j.phone = j.phone.trim(); j.address = j.address.trim();
+                    labelSender.value = j;
+                    try { localStorage.setItem(LBL_LOCAL_KEY, JSON.stringify(j)); } catch (e) {}
+                    const st = qrStorage();
+                    if (!st) { showToast('บันทึกข้อมูลผู้ส่งในเครื่องนี้แล้ว (ยังเชื่อมฐานข้อมูลไม่ได้)'); return; }
+                    labelSaving.value = true;
+                    try {
+                        const blob = new Blob([JSON.stringify(j)], { type: 'application/json' });
+                        const { error } = await st.upload(LBL_JSON_PATH, blob, { contentType: 'application/json', upsert: true, cacheControl: '0' });
+                        if (error) throw error;
+                        showToast('บันทึกข้อมูลผู้ส่งแล้ว ใช้ร่วมกันทุกเครื่อง ✅');
+                    } catch (e) {
+                        console.error('Save label sender error:', e);
+                        showToast('บันทึกลงฐานข้อมูลไม่สำเร็จ (เก็บในเครื่องนี้ไว้แล้ว) ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
+                    } finally { labelSaving.value = false; }
+                }
+                // แปลงรูปที่เลือกเป็น PNG พื้นขาว + ย่อให้ด้านยาวสุดไม่เกิน LBL_IMG_MAX_SIDE
+                function fileToLabelBlob(file) {
+                    return new Promise((resolve, reject) => {
+                        const url = URL.createObjectURL(file);
+                        const img = new Image();
+                        img.onload = () => {
+                            try {
+                                const scale = Math.min(1, LBL_IMG_MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+                                const w = Math.max(1, Math.round(img.naturalWidth * scale));
+                                const hh = Math.max(1, Math.round(img.naturalHeight * scale));
+                                const canvas = document.createElement('canvas');
+                                canvas.width = w; canvas.height = hh;
+                                const ctx = canvas.getContext('2d');
+                                ctx.fillStyle = '#ffffff';
+                                ctx.fillRect(0, 0, w, hh);
+                                ctx.drawImage(img, 0, 0, w, hh);
+                                canvas.toBlob((b) => { URL.revokeObjectURL(url); b ? resolve(b) : reject(new Error('toBlob failed')); }, 'image/png');
+                            } catch (e) { URL.revokeObjectURL(url); reject(e); }
+                        };
+                        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('โหลดรูปไม่สำเร็จ')); };
+                        img.src = url;
+                    });
+                }
+                async function onLabelImgChosen(ev) {
+                    const input = ev.target;
+                    const file = input.files && input.files[0];
+                    input.value = '';
+                    if (!file) return;
+                    if (!/^image\//i.test(file.type)) { showToast('กรุณาเลือกไฟล์รูปภาพ'); return; }
+                    try {
+                        const blob = await fileToLabelBlob(file);
+                        if (labelImgPending.value) { try { URL.revokeObjectURL(labelImgPending.value.url); } catch (e) {} }
+                        labelImgPending.value = { blob, url: URL.createObjectURL(blob) };
+                        labelDelAsk.value = false;
+                    } catch (e) {
+                        console.error('Label image file error:', e);
+                        showToast('อ่านไฟล์รูปไม่สำเร็จ ลองไฟล์อื่นนะครับ');
+                    }
+                }
+                function discardLabelPending() {
+                    if (labelImgPending.value) { try { URL.revokeObjectURL(labelImgPending.value.url); } catch (e) {} }
+                    labelImgPending.value = null;
+                }
+                async function saveLabelImg() {
+                    const pending = labelImgPending.value;
+                    const st = qrStorage();
+                    if (!pending || !st || labelImgUploading.value) return;
+                    labelImgUploading.value = true;
+                    try {
+                        const { error } = await st.upload(LBL_IMG_PATH, pending.blob, { contentType: 'image/png', upsert: true, cacheControl: '0' });
+                        if (error) throw error;
+                        setLabelImg(pending.blob);
+                        try { URL.revokeObjectURL(pending.url); } catch (e) {}
+                        labelImgPending.value = null;
+                        showToast('บันทึกรูปป้ายระวังพัสดุแล้ว ✅');
+                    } catch (e) {
+                        console.error('Save label image error:', e);
+                        showToast('บันทึกรูปป้ายไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
+                    } finally { labelImgUploading.value = false; }
+                }
+                // ลบรูปป้าย: กดครั้งแรก = ถามยืนยัน (4 วินาที) · กดซ้ำ = ลบจริง แล้วกลับไปใช้ป้ายสำเร็จรูป
+                async function removeLabelImg() {
+                    if (!labelDelAsk.value) {
+                        labelDelAsk.value = true;
+                        clearTimeout(labelDelTimer);
+                        labelDelTimer = setTimeout(() => { labelDelAsk.value = false; }, 4000);
+                        return;
+                    }
+                    clearTimeout(labelDelTimer);
+                    labelDelAsk.value = false;
+                    const st = qrStorage();
+                    if (!st || labelImgUploading.value) return;
+                    labelImgUploading.value = true;
+                    try {
+                        const { error } = await st.remove([LBL_IMG_PATH]);
+                        if (error) throw error;
+                        setLabelImg(null);
+                        showToast('ลบรูปป้ายแล้ว (จะใช้ป้ายสำเร็จรูปแทน)');
+                    } catch (e) {
+                        console.error('Remove label image error:', e);
+                        showToast('ลบรูปป้ายไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
+                    } finally { labelImgUploading.value = false; }
+                }
+                // ขนาดตัวอักษรที่อยู่ผู้รับ: ยิ่งยาวยิ่งย่อ ให้พอดีในกรอบครึ่งแผ่น
+                function labelAddrFont(o) {
+                    const n = String((o && o.location) || '').length;
+                    return n <= 70 ? '26pt' : n <= 120 ? '22pt' : n <= 190 ? '18pt' : n <= 280 ? '15pt' : '12.5pt';
+                }
+                function waitLabelImages() {
+                    return new Promise((resolve) => {
+                        const pend = Array.from(document.querySelectorAll('#printable-label img')).filter((im) => !im.complete);
+                        if (!pend.length) { resolve(); return; }
+                        let left = pend.length;
+                        const done = () => { if (--left <= 0) resolve(); };
+                        pend.forEach((im) => { im.addEventListener('load', done, { once: true }); im.addEventListener('error', done, { once: true }); });
+                        setTimeout(resolve, 3000);
+                    });
+                }
+                function clearLabelPrintStyle() {
+                    if (labelPrintStyle) { try { labelPrintStyle.remove(); } catch (e) {} labelPrintStyle = null; }
+                }
+                // ล้างสถานะ "กำลังพิมพ์ใบจ่าหน้า" (เรียกหลังพิมพ์เสร็จ และก่อนพิมพ์ใบสั่งงาน/ใบเสร็จ/ปกทุกครั้ง)
+                function clearLabelPrint() {
+                    document.body.classList.remove('printing-label');
+                    clearLabelPrintStyle();
+                    labelOrder.value = null;
+                }
+                function printNow() { clearLabelPrint(); window.print(); }
+                async function printShippingLabel(order) {
+                    if (!order) return;
+                    if (!String(order.location || '').trim()) { showToast('ยังไม่ได้กรอกที่อยู่จัดส่งในออเดอร์นี้'); return; }
+                    await loadLabelSettings(true);
+                    const s = labelSender.value;
+                    if (!(s.name || s.phone || s.address)) {
+                        showToast('ตั้งค่าข้อมูลผู้ส่งก่อนนะครับ');
+                        openLabelSettings();
+                        return;
+                    }
+                    await loadLabelImage();
+                    labelOrder.value = order;
+                    await nextTick();
+                    await waitLabelImages();
+                    clearLabelPrintStyle();
+                    labelPrintStyle = document.createElement('style');
+                    labelPrintStyle.textContent = '@page { size: A4 landscape; margin: 5mm; }';
+                    document.head.appendChild(labelPrintStyle);
+                    document.body.classList.add('printing-label');
+                    window.print();
                 }
 
                 // คัดลอก "ข้อความ (+ รูป QR)" ลงคลิปบอร์ด → 'both' | 'noqr' | 'text' | 'fail'
@@ -2978,7 +3200,7 @@
                 }
 
                 onMounted(() => {
-                    window.addEventListener('afterprint', () => { monthlyCover.value = null; });
+                    window.addEventListener('afterprint', () => { monthlyCover.value = null; clearLabelPrint(); });
                     auth.onAuthStateChanged((user) => {
                         isLoggedIn.value = !!user;
                         authChecked.value = true;
@@ -3027,6 +3249,7 @@
                     openMessageModal, closeMessageModal, addMessageItem, removeMessageItem,
                     selectMessageText, copyMessageToClipboard,
                     attachQr, qrBlob, qrPreviewUrl, qrLoading, isQrModalOpen, qrPending, qrUploading, openQrModal, closeQrModal, onQrFileChosen, saveQr,
+                    labelSender, isLabelSettingsOpen, labelSaving, labelImgUrl, labelImgLoading, labelImgPending, labelImgUploading, labelDelAsk, labelOrder, openLabelSettings, closeLabelSettings, saveLabelSender, onLabelImgChosen, discardLabelPending, saveLabelImg, removeLabelImg, labelAddrFont, printShippingLabel,
                     unpaidMsgOrder, unpaidMsgInfo, openUnpaidMessage, closeUnpaidMessage, copyUnpaidMessage,
                     copyQrImageOnly, copyMessageTextOnly, copyUnpaidTextOnly,
                     trackingTarget, trackingNumberInput, trackingSaveToOrder, trackingInputEl,

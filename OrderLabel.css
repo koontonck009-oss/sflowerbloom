@@ -1,0 +1,36 @@
+/* ===== ใบจ่าหน้า + ป้ายระวังพัสดุเสียหาย (A4 แนวนอน: ซ้าย = ใบจ่าหน้า, ขวา = ป้าย) ===== */
+/* ไฟล์นี้โหลดต่อจาก OrderManagers.css · ใช้ plain CSS (ไม่พึ่ง Tailwind) เพื่อให้มีตั้งแต่ครั้งแรกที่พิมพ์ */
+#printable-label { display: none; }
+
+.lbl-sheet { box-sizing: border-box; width: 287mm; height: 199mm; display: flex; overflow: hidden; background: #fff; color: #0f172a; font-family: 'Prompt', 'Sarabun', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; page-break-after: avoid; break-after: avoid; page-break-inside: avoid; break-inside: avoid; }
+.lbl-half { box-sizing: border-box; width: 50%; height: 100%; padding: 8mm; display: flex; flex-direction: column; min-width: 0; }
+.lbl-left { border-right: .4mm dashed #94a3b8; gap: 6mm; }
+.lbl-right { align-items: center; justify-content: center; }
+
+.lbl-tag { align-self: flex-start; font-size: 9pt; font-weight: 600; letter-spacing: .12em; color: #475569; border-bottom: .3mm solid #94a3b8; padding-bottom: .8mm; margin-bottom: 2mm; }
+.lbl-tag-to { color: #0f172a; border-bottom-color: #0f172a; }
+
+.lbl-from { flex: 0 0 auto; }
+.lbl-from-name { font-size: 13pt; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.lbl-from-txt { font-size: 10.5pt; line-height: 1.4; color: #334155; white-space: pre-line; overflow-wrap: anywhere; }
+
+.lbl-to { flex: 1 1 auto; min-height: 0; box-sizing: border-box; border: .8mm solid #0f172a; border-radius: 3mm; padding: 6mm; display: flex; flex-direction: column; overflow: hidden; }
+.lbl-to-name { font-size: 24pt; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.lbl-to-phone { font-size: 18pt; font-weight: 600; margin-top: 2mm; }
+.lbl-to-addr { margin-top: 4mm; font-weight: 500; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; word-break: break-word; }
+
+.lbl-fragile-img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.lbl-fragile-default { box-sizing: border-box; width: 100%; height: 100%; border: 3mm solid #b91c1c; border-radius: 5mm; color: #b91c1c; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4mm; padding: 8mm; }
+.lbl-fd-mark { width: 38mm; height: 38mm; border-radius: 50%; background: #b91c1c; color: #fff; font-size: 60pt; font-weight: 800; line-height: 38mm; text-align: center; }
+.lbl-fd-title { font-size: 44pt; font-weight: 800; line-height: 1.1; }
+.lbl-fd-sub { font-size: 26pt; font-weight: 700; line-height: 1.2; }
+.lbl-fd-en { margin-top: 2mm; padding-top: 3mm; border-top: .6mm solid #b91c1c; font-size: 13pt; font-weight: 700; letter-spacing: .1em; }
+
+@media print {
+    /* เปิดดูเฉพาะใบจ่าหน้า — ซ่อนของอื่นในแอปทั้งหมดตอนพิมพ์ (body ได้คลาส printing-label ก่อนสั่งพิมพ์) */
+    #printable-label, #printable-label * { visibility: visible; }
+    body.printing-label { background: #fff !important; padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+    body.printing-label #app { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+    body.printing-label #app > *:not(#printable-label) { display: none !important; }
+    body.printing-label #printable-label { display: block; position: absolute; left: 0; top: 0; width: 287mm; margin: 0; padding: 0; background: #fff; }
+}
