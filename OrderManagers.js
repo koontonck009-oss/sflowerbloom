@@ -1883,19 +1883,34 @@
                 // ข้อมูลผู้ส่ง: settings/shipping-label.json · รูปป้าย: settings/fragile-label.png (bucket order-photos เดียวกับรูป QR, ใช้ร่วมกันทุกเครื่อง)
                 // ยังไม่ได้อัปโหลดรูปป้าย → ใช้ป้ายสำเร็จรูป "ระวังพัสดุเสียหาย" แทน
                 const LBL_JSON_PATH = 'settings/shipping-label.json';
-                const LBL_IMG_PATH = 'settings/fragile-label.png';
+                const LBL_IMG_PATH = 'settings/fragile-label.png';          // รูปป้ายแบบเดิม (รูปเดียว) — ยังใช้ต่อเป็นแบบแรกให้อัตโนมัติ
+                const LBL_IDX_PATH = 'settings/fragile-labels.json';       // สารบัญรูปป้ายหลายแบบ: { items: [{ id, path }] }
+                const LBL_IMG_DIR = 'settings/fragile-labels/';            // รูปป้ายที่เพิ่มใหม่ เก็บเป็น <id>.png
+                const LBL_SEL_KEY = 'sfb-label-img-sel';                   // จำป้ายที่เลือกครั้งล่าสุด ('none' = ป้ายสำเร็จรูป)
                 const LBL_LOCAL_KEY = 'sfb-shipping-label';
                 const LBL_IMG_MAX_SIDE = 1800;          // ด้านยาวสุดของรูปป้าย (ครึ่ง A4 ชัดพอ ไฟล์ไม่ใหญ่เกิน)
                 const labelSender = ref({ name: '', phone: '', address: '' });
                 const isLabelSettingsOpen = ref(false);
                 const labelSaving = ref(false);
-                const labelImgUrl = ref('');            // รูปป้ายที่บันทึกไว้ (blob URL) · ว่าง = ใช้ป้ายสำเร็จรูป
+                const labelImgs = ref([]);              // รูปป้ายที่บันทึกไว้ [{ id, path, url(blob) }] · ว่าง = ใช้ป้ายสำเร็จรูป
+                const labelIdxItems = ref([]);          // สารบัญดิบ [{ id, path }] (ใช้เขียนกลับตอนเพิ่ม/ลบ)
                 const labelImgLoading = ref(false);
                 const labelImgPending = ref(null);      // { blob, url } รูปที่เพิ่งเลือก รอกดบันทึก
                 const labelImgUploading = ref(false);
-                const labelDelAsk = ref(false);         // กดลบครั้งแรก → ถามยืนยันในปุ่ม
-                const labelOrder = ref(null);           // ออเดอร์ที่กำลังพิมพ์ใบจ่าหน้า
-                let labelSettingsPromise = null, labelImgPromise = null, labelDelTimer = null, labelPrintStyle = null;
+                const labelDelAsk = ref('');            // id ที่กดลบครั้งแรก → ถามยืนยันในปุ่ม
+                const labelOrder = ref(null);           // ข้อมูลที่กำลังพิมพ์บนใบจ่าหน้า (ชื่อ/เบอร์/ที่อยู่ผู้รับ)
+                const isLabelPrintOpen = ref(false);    // หน้าต่างตัวอย่างก่อนพิมพ์
+                const labelDraft = ref({ customerName: '', customerPhone: '', location: '' });
+                const labelSelId = ref('');             // ป้ายที่เลือกพิมพ์ · ว่าง = ป้ายสำเร็จรูป
+                const labelPrevBox = ref(null);
+                const labelPrevScale = ref(0.4);
+                const LBL_SHEET_PX_W = 287 * 96 / 25.4, LBL_SHEET_PX_H = 199 * 96 / 25.4;
+                const labelSelUrl = computed(() => { const it = labelImgs.value.find((x) => x.id === labelSelId.value); return it ? it.url : ''; });
+                function updateLabelPrevScale() {
+                    const el = labelPrevBox.value;
+                    if (el && el.clientWidth > 0) labelPrevScale.value = el.clientWidth / LBL_SHEET_PX_W;
+                }
+                let labelSettingsPromise = null, labelImgsPromise = null, labelDelTimer = null, labelPrintStyle = null;
 
                 function cleanLabelSender(j) {
                     const s = (v, n) => String(v == null ? '' : v).slice(0, n);
@@ -1919,37 +1934,69 @@
                     labelSettingsPromise = p;
                     return p;
                 }
-                function setLabelImg(blob) {
-                    if (labelImgUrl.value) { try { URL.revokeObjectURL(labelImgUrl.value); } catch (e) {} }
-                    labelImgUrl.value = blob ? URL.createObjectURL(blob) : '';
+                function revokeLabelImgs() {
+                    labelImgs.value.forEach((x) => { try { URL.revokeObjectURL(x.url); } catch (e) {} });
                 }
-                function loadLabelImage(force) {
-                    if (labelImgPromise && !force) return labelImgPromise;
+                // โหลดรูปป้ายทุกแบบ: อ่านสารบัญ → ถ้ายังไม่มีสารบัญแต่มีรูปป้ายแบบเดิมอยู่ ใช้รูปเดิมเป็นแบบแรก
+                function loadLabelImages(force) {
+                    if (labelImgsPromise && !force) return labelImgsPromise;
                     const st = qrStorage();
                     if (!st) return Promise.resolve();
                     const p = (async () => {
                         try {
-                            const { data, error } = await st.download(LBL_IMG_PATH);
-                            if (error || !data) { setLabelImg(null); return; } // ยังไม่เคยอัปโหลด → ป้ายสำเร็จรูป
-                            setLabelImg(data.type === 'image/png' ? data : new Blob([data], { type: 'image/png' }));
-                        } catch (e) { labelImgPromise = null; }
+                            let items = null;
+                            const r = await st.download(LBL_IDX_PATH);
+                            if (r.error) {
+                                const msg = String((r.error && (r.error.message || r.error.error)) || '') + ' ' + String((r.error && (r.error.status || r.error.statusCode)) || '');
+                                if (!/not.?found|404/i.test(msg)) throw r.error; // ต่อเน็ตไม่ได้ ไม่ใช่ "ยังไม่มีสารบัญ" → อย่าแตะข้อมูล
+                            } else if (r.data) {
+                                const j = JSON.parse(await r.data.text());
+                                if (j && Array.isArray(j.items)) {
+                                    items = j.items
+                                        .filter((x) => x && typeof x.id === 'string' && typeof x.path === 'string' && x.path.indexOf('settings/') === 0)
+                                        .map((x) => ({ id: x.id, path: x.path }));
+                                }
+                            }
+                            if (!items) {
+                                items = [];
+                                const o = await st.download(LBL_IMG_PATH);
+                                if (!o.error && o.data) items.push({ id: 'legacy', path: LBL_IMG_PATH });
+                            }
+                            const loaded = await Promise.all(items.map(async (it) => {
+                                try {
+                                    const { data, error } = await st.download(it.path);
+                                    if (error || !data) return null;
+                                    const blob = data.type === 'image/png' ? data : new Blob([data], { type: 'image/png' });
+                                    return { id: it.id, path: it.path, url: URL.createObjectURL(blob) };
+                                } catch (e) { return null; }
+                            }));
+                            revokeLabelImgs();
+                            labelIdxItems.value = items;
+                            labelImgs.value = loaded.filter(Boolean);
+                            if (labelSelId.value && !labelImgs.value.some((x) => x.id === labelSelId.value)) labelSelId.value = '';
+                        } catch (e) { console.error('Load label images error:', e); labelImgsPromise = null; }
                     })();
-                    labelImgPromise = p;
+                    labelImgsPromise = p;
                     return p;
                 }
-                async function openLabelSettings() {
+                async function writeLabelIndex(st, items) {
+                    const blob = new Blob([JSON.stringify({ items })], { type: 'application/json' });
+                    const { error } = await st.upload(LBL_IDX_PATH, blob, { contentType: 'application/json', upsert: true, cacheControl: '0' });
+                    if (error) throw error;
+                }
+async function openLabelSettings() {
                     isLabelSettingsOpen.value = true;
                     labelImgPending.value = null;
-                    labelDelAsk.value = false;
+                    labelDelAsk.value = '';
                     labelImgLoading.value = true;
-                    await Promise.all([loadLabelSettings(true), loadLabelImage(true)]);
+                    await Promise.all([loadLabelSettings(true), loadLabelImages(true)]);
                     labelImgLoading.value = false;
                 }
                 function closeLabelSettings() {
                     if (labelSaving.value || labelImgUploading.value) return;
                     if (labelImgPending.value) { try { URL.revokeObjectURL(labelImgPending.value.url); } catch (e) {} }
                     labelImgPending.value = null;
-                    labelDelAsk.value = false;
+                    labelDelAsk.value = '';
                     isLabelSettingsOpen.value = false;
                 }
                 async function saveLabelSender() {
@@ -2003,7 +2050,7 @@
                         const blob = await fileToLabelBlob(file);
                         if (labelImgPending.value) { try { URL.revokeObjectURL(labelImgPending.value.url); } catch (e) {} }
                         labelImgPending.value = { blob, url: URL.createObjectURL(blob) };
-                        labelDelAsk.value = false;
+                        labelDelAsk.value = '';
                     } catch (e) {
                         console.error('Label image file error:', e);
                         showToast('อ่านไฟล์รูปไม่สำเร็จ ลองไฟล์อื่นนะครับ');
@@ -2018,36 +2065,50 @@
                     const st = qrStorage();
                     if (!pending || !st || labelImgUploading.value) return;
                     labelImgUploading.value = true;
+                    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+                    const path = LBL_IMG_DIR + id + '.png';
+                    let uploaded = false;
                     try {
-                        const { error } = await st.upload(LBL_IMG_PATH, pending.blob, { contentType: 'image/png', upsert: true, cacheControl: '0' });
-                        if (error) throw error;
-                        setLabelImg(pending.blob);
+                        const up = await st.upload(path, pending.blob, { contentType: 'image/png', upsert: true, cacheControl: '0' });
+                        if (up.error) throw up.error;
+                        uploaded = true;
+                        const items = labelIdxItems.value.concat([{ id, path }]);
+                        await writeLabelIndex(st, items);
+                        labelIdxItems.value = items;
+                        labelImgs.value = labelImgs.value.concat([{ id, path, url: URL.createObjectURL(pending.blob) }]);
                         try { URL.revokeObjectURL(pending.url); } catch (e) {}
                         labelImgPending.value = null;
-                        showToast('บันทึกรูปป้ายระวังพัสดุแล้ว ✅');
+                        showToast('เพิ่มรูปป้ายแล้ว ✅');
                     } catch (e) {
                         console.error('Save label image error:', e);
+                        if (uploaded) { try { await st.remove([path]); } catch (e2) {} }
                         showToast('บันทึกรูปป้ายไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
                     } finally { labelImgUploading.value = false; }
                 }
-                // ลบรูปป้าย: กดครั้งแรก = ถามยืนยัน (4 วินาที) · กดซ้ำ = ลบจริง แล้วกลับไปใช้ป้ายสำเร็จรูป
-                async function removeLabelImg() {
-                    if (!labelDelAsk.value) {
-                        labelDelAsk.value = true;
+                // ลบรูปป้าย: กดครั้งแรก = ถามยืนยัน (4 วินาที) · กดซ้ำ = ลบจริง
+                async function removeLabelImg(id) {
+                    if (labelDelAsk.value !== id) {
+                        labelDelAsk.value = id;
                         clearTimeout(labelDelTimer);
-                        labelDelTimer = setTimeout(() => { labelDelAsk.value = false; }, 4000);
+                        labelDelTimer = setTimeout(() => { labelDelAsk.value = ''; }, 4000);
                         return;
                     }
                     clearTimeout(labelDelTimer);
-                    labelDelAsk.value = false;
+                    labelDelAsk.value = '';
                     const st = qrStorage();
-                    if (!st || labelImgUploading.value) return;
+                    const it = labelIdxItems.value.find((x) => x.id === id);
+                    if (!st || !it || labelImgUploading.value) return;
                     labelImgUploading.value = true;
                     try {
-                        const { error } = await st.remove([LBL_IMG_PATH]);
-                        if (error) throw error;
-                        setLabelImg(null);
-                        showToast('ลบรูปป้ายแล้ว (จะใช้ป้ายสำเร็จรูปแทน)');
+                        const items = labelIdxItems.value.filter((x) => x.id !== id);
+                        await writeLabelIndex(st, items);
+                        labelIdxItems.value = items;
+                        const gone = labelImgs.value.find((x) => x.id === id);
+                        if (gone) { try { URL.revokeObjectURL(gone.url); } catch (e) {} }
+                        labelImgs.value = labelImgs.value.filter((x) => x.id !== id);
+                        if (labelSelId.value === id) labelSelId.value = '';
+                        try { await st.remove([it.path]); } catch (e) { console.warn('Remove label file failed:', e); }
+                        showToast('ลบรูปป้ายแล้ว');
                     } catch (e) {
                         console.error('Remove label image error:', e);
                         showToast('ลบรูปป้ายไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่');
@@ -2078,6 +2139,7 @@
                     labelOrder.value = null;
                 }
                 function printNow() { clearLabelPrint(); window.print(); }
+                // กดปุ่ม "ใบจ่าหน้า" → เปิดหน้าต่างตัวอย่างให้แก้ชื่อ/เบอร์/ที่อยู่ผู้รับและเลือกป้ายก่อน (แก้เฉพาะใบนี้ ไม่แก้ออเดอร์)
                 async function printShippingLabel(order) {
                     if (!order) return;
                     if (!String(order.location || '').trim()) { showToast('ยังไม่ได้กรอกที่อยู่จัดส่งในออเดอร์นี้'); return; }
@@ -2088,8 +2150,35 @@
                         openLabelSettings();
                         return;
                     }
-                    await loadLabelImage();
-                    labelOrder.value = order;
+                    clearLabelPrint();
+                    labelDraft.value = {
+                        customerName: String(order.customerName || ''),
+                        customerPhone: String(order.customerPhone || ''),
+                        location: String(order.location || '')
+                    };
+                    labelImgLoading.value = true;
+                    isLabelPrintOpen.value = true;
+                    await loadLabelImages();
+                    let saved = '';
+                    try { saved = localStorage.getItem(LBL_SEL_KEY) || ''; } catch (e) {}
+                    if (saved === 'none') labelSelId.value = '';
+                    else if (saved && labelImgs.value.some((x) => x.id === saved)) labelSelId.value = saved;
+                    else labelSelId.value = labelImgs.value.length ? labelImgs.value[0].id : '';
+                    labelImgLoading.value = false;
+                    await nextTick();
+                    updateLabelPrevScale();
+                }
+                function closeLabelPrint() { isLabelPrintOpen.value = false; }
+                async function printLabelNow() {
+                    const d = labelDraft.value;
+                    const o = {
+                        customerName: String(d.customerName || '').trim(),
+                        customerPhone: String(d.customerPhone || '').trim(),
+                        location: String(d.location || '').trim()
+                    };
+                    if (!o.location) { showToast('ใส่ที่อยู่ผู้รับก่อนนะครับ'); return; }
+                    try { localStorage.setItem(LBL_SEL_KEY, labelSelId.value || 'none'); } catch (e) {}
+                    labelOrder.value = o;
                     await nextTick();
                     await waitLabelImages();
                     clearLabelPrintStyle();
@@ -3201,6 +3290,7 @@
 
                 onMounted(() => {
                     window.addEventListener('afterprint', () => { monthlyCover.value = null; clearLabelPrint(); });
+                    window.addEventListener('resize', updateLabelPrevScale);
                     auth.onAuthStateChanged((user) => {
                         isLoggedIn.value = !!user;
                         authChecked.value = true;
@@ -3249,7 +3339,7 @@
                     openMessageModal, closeMessageModal, addMessageItem, removeMessageItem,
                     selectMessageText, copyMessageToClipboard,
                     attachQr, qrBlob, qrPreviewUrl, qrLoading, isQrModalOpen, qrPending, qrUploading, openQrModal, closeQrModal, onQrFileChosen, saveQr,
-                    labelSender, isLabelSettingsOpen, labelSaving, labelImgUrl, labelImgLoading, labelImgPending, labelImgUploading, labelDelAsk, labelOrder, openLabelSettings, closeLabelSettings, saveLabelSender, onLabelImgChosen, discardLabelPending, saveLabelImg, removeLabelImg, labelAddrFont, printShippingLabel,
+                    labelSender, isLabelSettingsOpen, labelSaving, labelImgs, labelSelUrl, labelSelId, labelDraft, isLabelPrintOpen, labelPrevBox, labelPrevScale, LBL_SHEET_PX_H, closeLabelPrint, printLabelNow, labelImgLoading, labelImgPending, labelImgUploading, labelDelAsk, labelOrder, openLabelSettings, closeLabelSettings, saveLabelSender, onLabelImgChosen, discardLabelPending, saveLabelImg, removeLabelImg, labelAddrFont, printShippingLabel,
                     unpaidMsgOrder, unpaidMsgInfo, openUnpaidMessage, closeUnpaidMessage, copyUnpaidMessage,
                     copyQrImageOnly, copyMessageTextOnly, copyUnpaidTextOnly,
                     trackingTarget, trackingNumberInput, trackingSaveToOrder, trackingInputEl,
