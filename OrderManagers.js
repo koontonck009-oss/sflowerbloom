@@ -427,7 +427,8 @@
                 });
                 const formItemizedMode = ref(false);
                 const imageUrlInput = ref('');
-                const MAX_ORDER_IMAGES = 5;
+                const MAX_ORDER_IMAGES = 9;
+                const PRINT_IMAGES_PER_PAGE = 6; // ใบสั่งงาน: หน้าแรกพิมพ์รูปได้สูงสุด 6 รูป (3 คอลัมน์ x 2 แถว) ที่เหลือล้นไปหน้าที่ 2
 
 
                 const getTodayString = (offsetDays = 0) => {
@@ -2531,12 +2532,11 @@ async function openLabelSettings() {
                 }
 
                 // Resize + re-encode as JPEG so the stored base64 stays safely under the 1MB/document limit.
-                // Budget is divided across MAX_ORDER_IMAGES so multiple attached photos on one order still fit
-                // comfortably under the 1MB/doc cap alongside the order's other fields.
+                // งบต่อรูปคงที่ ~112KB (9 รูป ≈ 1MB ต่อออเดอร์) ไม่หารตาม MAX_ORDER_IMAGES เพื่อไม่ให้คุณภาพรูปลดลงเมื่อเพิ่มจำนวนรูป
                 function compressImageToDataURL(img) {
                     return new Promise((resolve, reject) => {
                         const MAX_DIMENSION = 1280;
-                        const TARGET_CHARS = Math.floor((700 * 1024) / MAX_ORDER_IMAGES); // ~140KB/image at MAX_ORDER_IMAGES=5
+                        const TARGET_CHARS = 112 * 1024; // ~112KB/image (9 images ≈ 1MB/order)
                         let width = img.naturalWidth || img.width;
                         let height = img.naturalHeight || img.height;
 
@@ -2632,6 +2632,10 @@ async function openLabelSettings() {
                     if (!imgs.length) return;
                     galleryIndex.value = (galleryIndex.value - 1 + imgs.length) % imgs.length;
                 }
+
+                // ใบสั่งงาน: หน้าแรก = รูปที่ 1-6, หน้าที่ 2 = รูปที่ 7 เป็นต้นไป
+                function printPageImages(order) { return getOrderImages(order).slice(0, PRINT_IMAGES_PER_PAGE); }
+                function printExtraImages(order) { return getOrderImages(order).slice(PRINT_IMAGES_PER_PAGE); }
 
                 function printImageGridClass(count) {
                     if (count <= 1) return 'print-img-grid-1';
@@ -3332,7 +3336,7 @@ async function openLabelSettings() {
                     imageUrlInput, MAX_ORDER_IMAGES, addFormImageFromUrl, getOrderImages,
                     galleryTarget, galleryIndex, openGallery, closeGallery, galleryImages, nextGalleryImage, prevGalleryImage,
                     monthlyCover, monthlyCoverData, monthlyCoverOptions, isMonthlyCoverOpen, monthlyCoverKey, monthlyCoverWithOrders, monthlyCoverWithFinance, openMonthlyCoverModal, printMonthlyCover,
-                    printImageGridClass, printImageMaxHeightClass, printScaleMap, isMeasuringPrint, getPrintScaleStyle,
+                    printImageGridClass, printImageMaxHeightClass, printPageImages, printExtraImages, printScaleMap, isMeasuringPrint, getPrintScaleStyle,
                     isMessageModalOpen, messageItems, messageForm, generatedMessage, messageMobileTab,
                     messageSourceOrder, messageTotalMismatch, useComputedTotalAsFullPay, saveMessageTotalsToOrder,
                     authChecked, isLoggedIn, loginForm, loginError, isLoggingIn, handleLogin, handleLogout,
