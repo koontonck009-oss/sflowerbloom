@@ -278,10 +278,11 @@ function renderThumb(p, variantLabel){
       const sel = variantLabel.split(', ');
       v = matchVariant(p, sel);
     } else {
-      // ยังไม่ได้เลือกตัวเลือกใดเลย = รูปปก ใช้แบบปกติราคาถูกสุด ไม่ใช่แถวแรกของลิสต์
-      v = currentOptionSelection(p).every(x => x == null) ? coverVariantOf(p) : currentVariant(p);
+      const initial = currentOptionSelection(p).every(x => x == null);
+      if(initial) src = initialPhotosOf(p)[0];
+      else v = currentVariant(p);
     }
-    src = (v && (v.image || (v.images && v.images[0]))) || p.image || (p.images && p.images[0]) || null;
+    src = src || (v && (v.image || (v.images && v.images[0]))) || p.image || (p.images && p.images[0]) || null;
     alt = p.name + (v ? ' ' + v.match.join(' ') : '');
     return src
       ? `<img src="${src}" alt="${alt}" width="600" height="600" loading="lazy" decoding="async" onerror="this.parentElement.innerHTML=window.iconFallbackFor('${p.id}')">`
@@ -2044,8 +2045,7 @@ function renderProductCard(p, variant, narrow){
 // ---------- ปุ่มลัดไปหมวด (ใต้โซน Recommended): รูปสุ่มจากสินค้าจริงในหมวด กดแล้วเลื่อนไปหัวข้อหมวดนั้น ----------
 const jumpTilePick = {}; // หมวด -> id สินค้าที่สุ่มได้ (สุ่มครั้งเดียวต่อการโหลดหน้า ไม่เปลี่ยนรูปทุกครั้งที่กรอง)
 function jumpTileImageOf(p){
-  const v = hasNewOptions(p) ? coverVariantOf(p) : null;
-  return (v && (v.image || (v.images && v.images[0]))) || p.image || (p.images && p.images[0]) || null;
+  return (hasNewOptions(p) ? initialPhotosOf(p) : photosOf(p))[0] || null;
 }
 function jumpTilesHtml(){
   const tiles = CATS.slice(1).map(cat => {
@@ -3353,10 +3353,20 @@ function photosOf(o){
   });
   return out;
 }
+function initialPhotosOf(p){
+  const common = photosOf(p), pool = modalVariantsOf(p);
+  // Keep the matching cover when a filter restricts the available variants.
+  if(common.length && pool.length===p.variants.length) return common;
+  const cover = photosOf(coverVariantOf(p));
+  if(cover.length) return cover;
+  const next = pool.find(v=>photosOf(v).length);
+  return next ? photosOf(next) : common;
+}
 function productPhotoList(p){
   if(hasNewOptions(p)){
-    // ยังไม่ได้เลือกตัวเลือกใดเลย = รูปแรกของแกลเลอรีใช้แบบปกติราคาถูกสุด (เหมือนรูปปกบนการ์ด) ไม่ใช่แถวแรกของลิสต์
-    const v = currentOptionSelection(p).every(x => x == null) ? coverVariantOf(p) : currentVariant(p);
+    // Show the product gallery until a customer selects a variant.
+    if(currentOptionSelection(p).every(x => x == null)) return initialPhotosOf(p);
+    const v = currentVariant(p);
     if(v){
       const l = photosOf(v);
       if(l.length) return l;
@@ -3422,9 +3432,7 @@ function reviewPhotosOf(p){
     .map(reviewSrcOf);
 }
 function currentGalleryImages(p){
-  const base = productPhotoList(p);
-  const rv = reviewPhotosOf(p).filter(src => !base.includes(src));
-  return rv.length ? base.concat(rv) : base;
+  return [...new Set([...productPhotoList(p), ...reviewPhotosOf(p)])];
 }
 // Small round preview photo inside a choice chip (desktop only — hidden by CSS on mobile).
 // Works for anything with .image / .images[0] (colors, sizes, addons); no photo → no thumbnail.
@@ -5060,7 +5068,7 @@ const DT_HERO_MAX = 6, DT_HERO_MIN = 5, DT_HERO_MS = 5500, DT_HERO_FADE = 1500;
 let dtHeroSlides = [], dtHeroIdx = 0, dtHeroTimer = null, dtHeroSig = '';
 function dtHeroProductSrc(p){
   if(hasNewOptions(p)){
-    const v = coverVariantOf(p), l = v ? photosOf(v) : [];
+    const l = initialPhotosOf(p);
     if(l.length) return l[0];
   }
   const pools = [p].concat(p.colors || [], p.sizes || [], p.variants || []);

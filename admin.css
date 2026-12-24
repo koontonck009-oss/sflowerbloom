@@ -1723,6 +1723,21 @@ body.vm-chip-dragging, body.vm-chip-dragging *{ cursor:grabbing !important; user
 .wf-sales[open] .main-row{margin-top:16px}
 .wf-paused .vrow-price:disabled{cursor:not-allowed}
 #editorPage .vrow-main .vrow-imgzone{display:none}
+#editorPage .vrow-extras{flex-wrap:wrap}
+#editorPage .photo-pick{color:var(--brand-dark);border-color:#efb3ce}
+.photo-item{min-width:0;text-align:center}
+.photo-item small,#photoChoices small{display:block;overflow-wrap:anywhere;color:var(--ink-2);margin:4px 0}
+#photoPicker{width:min(680px,94vw);max-height:90dvh;margin:auto;border:0;border-radius:18px;padding:20px;color:var(--ink);background:white}
+#photoPicker::backdrop{background:rgba(26,18,25,.52)}
+#photoPicker[open]{display:flex;flex-direction:column;gap:12px}
+#photoPicker h3,#photoPicker p{margin:0;overflow-wrap:anywhere}
+#photoPickerHelp{font-size:14px;color:var(--ink-2)}
+#photoChoices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(110px,100%),1fr));gap:10px;overflow:auto;padding:4px;overscroll-behavior:contain}
+#photoChoices p{grid-column:1/-1}
+#photoChoices button{font:inherit;font-size:14px;background:white;color:var(--ink);padding:4px;border:2px solid var(--line);border-radius:12px;cursor:pointer;min-width:0}
+#photoChoices button[aria-pressed=true]{color:var(--brand-dark);border-color:var(--brand);background:#fff3f8}
+.photo-choice{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;margin-bottom:4px}
+.photo-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:10px}
 #editorPage .vrow-main{row-gap:12px}
 #editorPage .vrow-price{min-width:0}
 #editorPage .vrow-main .vrow-name{min-width:0}

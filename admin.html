@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="admin.css?v=steps2">
+<link rel="stylesheet" href="admin.css?v=steps3">
 <script src="supabase-config.js"></script>
 </head>
 <body>
@@ -413,6 +413,15 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-<script src="admin.js?v=steps2" defer></script>
+<dialog id="photoPicker" aria-labelledby="photoPickerTitle">
+  <h3 id="photoPickerTitle"></h3>
+  <p id="photoPickerHelp">เลือกได้หลายรูปตามลำดับ รูปแรกเป็นรูปหลัก กดอีกครั้งเพื่อเอาออกจากแบบนี้</p>
+  <div id="photoChoices" aria-describedby="photoPickerHelp"></div>
+  <div class="photo-actions">
+    <button type="button" id="photoCancel" class="btn btn-ghost">ยกเลิก</button>
+    <button type="button" id="photoApply" class="btn btn-primary"></button>
+  </div>
+</dialog>
+<script src="admin.js?v=steps3" defer></script>
 </body>
 </html>

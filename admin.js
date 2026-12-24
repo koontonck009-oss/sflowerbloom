@@ -119,12 +119,11 @@ const productFlow = (() => {
       const color = k === 'tones' && Object.hasOwn(swatches,v) ? `<i style="background:${swatches[v]}"></i>` : '';
       return `<label class="chip-opt"><input type="checkbox" data-multi="${k}" data-val="${esc(v)}" ${current.includes(v)?'checked':''}><span>${color}${esc(v)}${values.includes(v)?'':' (ค่าเดิม)'}</span></label>`;
     }).join('');
-    return `<div class="wf-section" id="wf-${k}"><h4>${title} <small>เลือกได้หลายข้อ</small></h4><div class="chip-multi">${buttons || 'ยังไม่มีรายการ กรุณาเพิ่มในตัวเลือกร้าน'}</div></div>`;
+    return `<div class="wf-section" id="wf-${k}"><h4>${title} <small id="wf-hint-${k}"></small></h4><div class="chip-multi" id="wf-chips-${k}">${buttons || 'ยังไม่มีรายการ กรุณาเพิ่มในตัวเลือกร้าน'}</div></div>`;
   }
   function mainFields(){
     if(draft._noFlower) document.querySelector('[data-no-flower]').selected = true;
-    $('productTags').innerHTML = group('occasions','โอกาสพิเศษ',OCCASION_TAGS) + group('tones','โทนสี',TONE_TAGS) +
-      '<p class="field-hint">ทุกแบบใช้ค่าชุดนี้ เว้นแต่จะเลือกไว้เฉพาะแบบในขั้นตอนที่ 3</p>';
+    $('productTags').innerHTML = group('occasions','โอกาสพิเศษ',OCCASION_TAGS) + group('tones','โทนสี',TONE_TAGS);
     $('addonChoice').innerHTML = '<label class="check"><input type="checkbox" id="wfNone" data-bind="_noAddons" data-type="bool">ไม่มีของเสริม</label>';
     $('wfNone').checked = !!draft._noAddons;
     $('shipChoice').innerHTML = Object.entries(deliveries).map(([value,name]) =>
@@ -136,6 +135,16 @@ const productFlow = (() => {
       : '<p class="group-note">เพิ่มรูปหน้าปกที่นี่ หรือใส่รูปแยกตามแบบในขั้นตอนที่ 3</p>';
   }
   function settings(){
+    for(const key of ['occasions','tones']){
+      const {rows, inherit, stale} = tagCoverage(draft,key);
+      const complete = rows.length > 0 && !inherit.length && !stale.length;
+      $('wf-chips-'+key).hidden = !!rows.length && !inherit.length;
+      $('wf-hint-'+key).textContent = complete ? 'ครบทั้ง '+rows.length+' แบบจากขั้นที่ 3' :
+        !rows.length ? 'เลือกได้หลายข้อ' : [
+          stale.length ? 'แก้ค่าเดิมในขั้นที่ 3 ของ '+stale.map(variantName).join(', ') : '',
+          inherit.length ? 'ค่ากลางใช้เฉพาะ '+inherit.map(variantName).join(', ') : ''
+        ].filter(Boolean).join(' · ');
+    }
     const extra = !!(draft.addons?.length || draft.colors?.some(c=>c.addons?.length));
     $('wfNone').disabled = extra;
     if(extra) draft._noAddons = $('wfNone').checked = false;
@@ -197,7 +206,13 @@ const productFlow = (() => {
     }
     (draft.colors || []).forEach((c,i)=>add(2,text(c.name),'ตรวจสอบชื่อสีที่ '+(i+1),`[data-bind="colors.${i}.name"]`));
     for(const [k,label,values] of [['occasions','โอกาสพิเศษ',OCCASION_TAGS],['tones','โทนสี',TONE_TAGS]]){
-      if(values.length) add(3,draft[k]?.some(x=>values.includes(x)),'เลือก'+label,'#wf-'+k);
+      if(!values.length) continue;
+      const {inherit,stale,missing} = tagCoverage(draft,k);
+      for(const v of stale){
+        const ci = comboList(draft.options).findIndex(c=>comboKey(c)===comboKey(v.match));
+        add(2,false,'เลือก'+label+'ใหม่สำหรับ '+variantName(v),`[data-cmulti="${k}"][data-ci="${ci}"]`,ci);
+      }
+      add(3,!missing,'เลือก'+label+(inherit.length?' สำหรับ '+inherit.map(variantName).join(', '):''),'#wf-'+k);
     }
     const byColor = (draft.colors || []).flatMap(c=>c.addons||[]);
     add(3,draft._noAddons || draft.addons?.length || byColor.length,'เพิ่มของเสริม หรือเลือกไม่มีของเสริม','#extraSection');
@@ -215,10 +230,13 @@ const productFlow = (() => {
   function review(rows){
     const info = [
       [draft.id,draft.name,draft.cat,draft.flowerType|| (draft._noFlower?'ไม่มีดอกไม้':''),draft.desc,'ขายแล้ว '+num(draft.sold)+' ชิ้น',draft.hidden?'ซ่อนจากหน้าร้าน':'แสดงบนหน้าร้าน'],
-      [pdAll().length ? 'รูปสินค้า '+pdAll().length+' รูป' : mainImageOf(draft)?'ใช้รูปจากตัวเลือกเป็นปก':'ยังไม่มีรูป', $('sumReviews').textContent],
+      [productPhotos().size ? 'รูปสินค้ารวมทุกแบบ '+productPhotos().size+' รูป' : 'ยังไม่มีรูป', $('sumReviews').textContent],
       priceMode(draft)==='single' ? [priceInfo(draft).text+' บาท',sizeTagText(draft),draft.ready?'พร้อมส่ง':'สั่งทำ'] :
-        (priceMode(draft)==='sizes'?draft.sizes:draft.variants||[]).map(v=>[v.name||v.match?.join(' · '),baht(num(v.price))+' บาท',v.tag,v.ready?'พร้อมส่ง':'สั่งทำ',...(v.occasions||[]),...(v.tones||[])].filter(Boolean).join(' · ')),
-      [(draft.occasions||[]).join(' · '),(draft.tones||[]).join(' · '),$('sumAddons').textContent,
+        (priceMode(draft)==='sizes'?draft.sizes:draft.variants||[]).map(v=>[variantName(v),baht(num(v.price))+' บาท',v.tag,v.ready?'พร้อมส่ง':'สั่งทำ',imgsOf(v).length ? imgsOf(v).length+' รูป':'ใช้รูปสินค้า',...(v.occasions?.length?v.occasions:draft.occasions||[]),...(v.tones?.length?v.tones:draft.tones||[])].filter(Boolean).join(' · ')),
+      [...['occasions','tones'].map(key=>{
+        const {rows,inherit}=tagCoverage(draft,key);
+        return rows.length && !inherit.length ? '' : (draft[key]||[]).join(' · ');
+      }),$('sumAddons').textContent,
         ...(draft.addons||[]).map(a=>a.name+' '+baht(num(a.price))+' บาท'),'จัดส่ง · '+$('sumShip').textContent,draft._ship.note]
     ];
     const html = info.map((lines,i)=>{
@@ -248,7 +266,7 @@ const productFlow = (() => {
     if(!draft) return;
     settings(); photos();
     const rows = lastChecks = checks(), problems = rows.filter(r=>!r.ok);
-    const percent = Math.round((rows.length-problems.length)*100/rows.length);
+    const percent = Math.min(problems.length ? 99 : 100, Math.round((rows.length-problems.length)*100/rows.length));
     const meter = `<div class="wf-line"><b>ความครบถ้วนของข้อมูล</b><strong>${percent}%</strong></div>
       <progress max="100" value="${percent}"></progress>
       ${problems.length?`<button class="wf-alert" data-step="4">เหลืออีก ${problems.length} รายการ · ตรวจสอบ →</button>`:'<span class="wf-ok">✓ กรอกข้อมูลครบแล้ว</span>'}`;
@@ -265,6 +283,7 @@ const productFlow = (() => {
   }
   function show(n){
     step=n;
+    if(step===1) renderMediaPanel();
     panels.forEach((id,i)=>$(id).hidden = i!==step);
     $('cardReviews').hidden=step!==1;
     $('stepBack').hidden=step===0;
@@ -1050,13 +1069,21 @@ function isMulti(p){ return !!variantInfoOf(p); }
 
 // สถานะโทนสี / โอกาสพิเศษของสินค้า (key = 'tones' | 'occasions')
 // 'ok' = ใส่แล้ว (ระดับสินค้า หรือทุกแบบที่ขายอยู่ใส่ครบ) · 'partial' = ใส่แค่บางแบบ ส่วนที่เหลือหน้าร้านจะไม่นับ · 'none' = ยังไม่ใส่เลย
+function variantName(v){ return v.match?.join(' · ') || v.name || 'แบบสินค้า'; }
+// Match the storefront's per-field fallback. Paused variants are stored separately.
+function tagCoverage(p,key){
+  const allowed = key==='tones' ? TONE_TAGS : OCCASION_TAGS;
+  const valid = o => Array.isArray(o[key]) && o[key].some(x=>allowed.length ? allowed.includes(x) : String(x||'').trim());
+  const rows = priceMode(p)==='options' && Array.isArray(p.variants) ? p.variants : [];
+  const inherit = rows.filter(v=>!Array.isArray(v[key]) || !v[key].length);
+  const stale = rows.filter(v=>Array.isArray(v[key]) && v[key].length && !valid(v));
+  const missing = !valid(p) && (!rows.length || inherit.length>0);
+  return {rows,inherit,stale,missing};
+}
 function attrStateOf(p, key){
-  const has = o => !!o && Array.isArray(o[key]) && o[key].some(x => String(x ?? '').trim());
-  if(has(p)) return 'ok';
-  const rows = Array.isArray(p.variants) && p.options && p.options.length ? p.variants : [];
-  if(!rows.length) return 'none';
-  const n = rows.filter(has).length;
-  return n === 0 ? 'none' : n === rows.length ? 'ok' : 'partial';
+  const {rows,inherit,stale,missing} = tagCoverage(p,key);
+  if(!missing && !stale.length) return 'ok';
+  return rows.length > stale.length + (missing ? inherit.length : 0) ? 'partial' : 'none';
 }
 function attrWarnTags(p){
   const out = [];
@@ -1712,9 +1739,67 @@ function imageListHtml(arr, pathPrefix){
     </div>`;
 }
 
+// Reference the existing files. A photo can belong to several rows and the product gallery.
+function productPhotos(){
+  const photos = new Map(pdAll().map(src=>[src,[]]));
+  for(const rows of [draft.variants,draft.colors,draft.sizes]){
+    for(const row of rows || []){
+      for(const src of imgsOf(row)){
+        if(!photos.has(src)) photos.set(src,[]);
+        photos.get(src).push(variantName(row));
+      }
+    }
+  }
+  return photos;
+}
+function photoButton(path){
+  return `<button type="button" class="btn btn-ghost btn-sm photo-pick" data-act="pick-step2" data-path="${esc(path)}">เลือกรูปจากขั้นที่ 2</button>`;
+}
+function pickProductPhotos(path){
+  const row = getPath(draft,path);
+  if(!row) return;
+  const pool = productPhotos(), list = [...pool.keys()], selected = imgsOf(row);
+  const dlg = $('photoPicker'), grid = $('photoChoices'), apply = $('photoApply');
+  $('photoPickerTitle').textContent = 'เลือกรูปให้ '+variantName(row);
+  $('photoPickerHelp').hidden = !list.length;
+  grid.innerHTML = list.length ? list.map((src,i)=>`<button type="button" data-photo="${i}">
+    ${thumbHtml(src,'photo-choice')}<b></b><small>${esc(pool.get(src).join(', ') || 'รูปสินค้า')}</small></button>`).join('')
+    : '<p>ยังไม่มีรูป อัปโหลดในขั้นที่ 2 หรือเพิ่มจากเครื่องในรายละเอียดของแบบนี้</p>';
+  function sync(){
+    grid.querySelectorAll('button').forEach((btn,i)=>{
+      const n = selected.indexOf(list[i]);
+      btn.setAttribute('aria-pressed',String(n>=0));
+      btn.querySelector('b').textContent = n===0 ? '1 · รูปหลัก' : n>0 ? 'ลำดับ '+(n+1) : 'รูปที่ '+(i+1);
+    });
+    apply.textContent = !list.length ? 'ไปขั้นที่ 2' : selected.length ? 'ใช้ '+selected.length+' รูป' : 'ใช้รูปกลางของสินค้า';
+  }
+  grid.onclick = e=>{
+    const btn = e.target.closest('[data-photo]');
+    if(!btn) return;
+    const src = list[+btn.dataset.photo], n = selected.indexOf(src);
+    if(n<0) selected.push(src); else selected.splice(n,1);
+    sync();
+  };
+  $('photoCancel').onclick = ()=>dlg.close();
+  apply.onclick = ()=>{
+    dlg.close();
+    if(!list.length){ productFlow.show(1); return; }
+    if(!draft || getPath(draft,path)!==row) return;
+    row.image = selected[0] || '';
+    if(selected.length>1) row.images=selected.slice(1); else delete row.images;
+    if(row.match) vOpen.add(comboKey(row.match));
+    renderPricePanel();
+    pdRefresh();
+  };
+  dlg.onclose = ()=>{ grid.replaceChildren(); grid.onclick = apply.onclick = null; };
+  sync();
+  dlg.showModal();
+}
 function renderMediaPanel(){
   const all = pdAll();
+  const pool = productPhotos(), other = [...pool.keys()].slice(all.length);
   const tiles = all.map((src, k) => `
+      <div class="photo-item">
         <div class="pd-tile${k === 0 ? ' is-main' : ''}">
           ${thumbHtml(src, 'pd-img')}
           ${k === 0 ? '<span class="pd-badge">รูปหลัก</span>' : ''}
@@ -1722,16 +1807,23 @@ function renderMediaPanel(){
             ${k > 0 ? `<button type="button" class="pd-btn" data-act="pd-main" data-k="${k}" title="ตั้งเป็นรูปหลัก">★</button>` : ''}
             ${k > 0 ? `<button type="button" class="pd-btn" data-act="pd-left" data-k="${k}" title="เลื่อนไปก่อนหน้า">◀</button>` : ''}
             ${k < all.length - 1 ? `<button type="button" class="pd-btn" data-act="pd-right" data-k="${k}" title="เลื่อนไปถัดไป">▶</button>` : ''}
-            <button type="button" class="pd-btn pd-del" data-act="pd-rm" data-k="${k}" title="เอารูปนี้ออกจากสินค้า (ไฟล์ยังอยู่ในโฟลเดอร์)">✕</button>
+            <button type="button" class="pd-btn pd-del" data-act="pd-rm" data-k="${k}" title="เอาออกจากรูปกลาง รูปที่ผูกกับแต่ละแบบจะยังอยู่">✕</button>
           </div>
-        </div>`).join('');
+        </div>
+        <small>${esc(pool.get(src).join(', ') || 'รูปกลาง')}</small>
+      </div>`).join('');
   $('panelMedia').innerHTML = `
     <div class="group">
+      <p class="field-hint">อัปโหลดรูปทุกแบบรวมกันได้ที่นี่ แล้วเลือกรูปให้แต่ละแบบในขั้นที่ 3 ได้โดยไม่ต้องอัปโหลดซ้ำ</p>
       <div class="rv-drop pd-drop" tabindex="0" role="button"><b>ลากรูปสินค้ามาวางที่นี่ หรือคลิกเพื่อเลือกรูป (เลือกได้หลายรูป)</b></div>
       ${sbOn() ? '<div class="rv-adv-row"><button type="button" class="btn btn-ghost btn-sm" data-lib="main">🖼 เลือกจากคลังรูป</button></div>' : ''}
       <input type="file" class="pd-file" accept="image/*" multiple hidden>
       <div id="pdOut"></div>
       ${all.length ? `<div class="pd-grid">${tiles}</div>` : productFlow.mediaHint()}
+      ${other.length ? `<h4>รูปที่ใช้เฉพาะแบบ</h4><div class="pd-grid">${other.map((src,i)=>`
+        <div class="photo-item"><div class="pd-tile">${thumbHtml(src,'pd-img')}</div>
+        <small>${esc(pool.get(src).join(', '))}</small>
+        <button type="button" class="btn btn-ghost btn-sm" data-act="photo-cover" data-k="${i}">ใช้เป็นปก</button></div>`).join('')}</div>` : ''}
     </div>`;
 }
 
@@ -1794,6 +1886,7 @@ function comboMainExtrasHtml(ci, v){
   if(!v) return '';
   const vi = draft.variants.indexOf(v);
   return `<label class="vrow-ready" title="ทำไว้แล้ว พร้อมส่ง"><input type="checkbox" data-combo-ready="${ci}"${v.ready ? ' checked' : ''}><span>พร้อมส่ง</span></label>`
+    + (vi >= 0 ? photoButton('variants.'+vi) : '')
     + (vi >= 0 ? `<span class="pd-rowdrop vrow-imgzone" data-pd-row="variants.${vi}" tabindex="0" role="button" title="ลากรูปมาวางที่นี่ หรือคลิกเพื่อเลือกรูปจากเครื่อง"><span class="vrow-imgpick">📷 จากเครื่อง</span>${sbOn() ? '<button type="button" class="vrow-imglib" data-lib="row" title="เลือกจากคลังรูป">🖼 คลังรูป</button>' : ''}</span>` : '');
 }
 
@@ -1886,6 +1979,7 @@ function colorsBlockHtml(){
             </label>
             ${thumbHtml(c.image)}
           </div>
+          ${photoButton('colors.'+k)}
           ${pdRowDropHtml(`colors.${k}`)}
           <div style="margin-top:12px">
             <span class="field" style="margin:0"><span>รูปเพิ่มเติมของสีนี้</span></span>
@@ -1962,6 +2056,7 @@ function renderPricePanel(){
               </label>
               ${thumbHtml(s.image)}
             </div>
+            ${photoButton('sizes.'+k)}
             ${pdRowDropHtml(`sizes.${k}`)}
             <div style="margin-top:12px">
               <span class="field" style="margin:0"><span>รูปเพิ่มเติมของค่านี้</span></span>
@@ -2251,6 +2346,12 @@ function onDraftClick(e){
   const path = btn.dataset.path;
 
   switch(act){
+    case 'pick-step2': pickProductPhotos(path); return;
+    case 'photo-cover': {
+      const all = pdAll(), src = [...productPhotos().keys()][all.length+k];
+      if(src){ pdSetAll([src,...all]); pdRefresh(); }
+      return;
+    }
     case 'add-var':
     case 'edit-vars':
       openVarModal();
@@ -5937,7 +6038,7 @@ drawerBody.addEventListener('change', e => {
 drawerBody.addEventListener('click', onDraftClick);
 drawerBody.addEventListener('click', e => {
   const main = e.target.closest('.vrow-main');
-  if(!main || e.target.closest('input, select, label, a, .pd-rowdrop')) return;
+  if(!main || e.target.closest('input, select, label, a, .pd-rowdrop, .photo-pick')) return;
   const row = main.closest('.vrow');
   if(!row || row.classList.contains('is-off')) return;
   const key = comboKey(comboList(draft.options)[+row.dataset.ci]);
@@ -5963,7 +6064,7 @@ $('confirmNo').addEventListener('click', () => closeConfirm(false));
 $('confirmScrim').addEventListener('click', e => { if(e.target === $('confirmScrim')) closeConfirm(false); });
 
 document.addEventListener('keydown', e => {
-  if(e.key !== 'Escape') return;
+  if(e.key !== 'Escape' || $('photoPicker').open) return;
   if(!$('confirmScrim').hidden) closeConfirm(false);
   else if(!$('revScrim').hidden) closeReviewsModal();
   else if(!$('soldScrim').hidden) closeSoldModal();
