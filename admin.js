@@ -2,7 +2,7 @@
 const productFlow = (() => {
   const titles = ['ข้อมูลทั่วไป','รูปภาพสินค้า','ราคาและแบบ','คุณสมบัติ','ตรวจสอบ'];
   const panels = ['cardMain','cardMedia','cardPrice','edMore','cardCheck'];
-  const deliveries = {fee:'กำหนดค่าส่ง', free:'ส่งฟรี', pickup:'นัดรับเท่านั้น'};
+  const deliveries = {'':'ไม่ระบุ', fee:'กำหนดค่าส่ง', free:'ส่งฟรี', pickup:'นัดรับเท่านั้น'};
   const storageKey = () => 'sfb-editor-v1:' + currentAdminEmail();
   const text = value => String(value ?? '').trim();
   const money = n => Number.isFinite(+n) && +n > 0;
@@ -221,8 +221,9 @@ const productFlow = (() => {
       add(isColor?2:3,text(a.name) && Number.isFinite(+(a.price??0)) && +(a.price??0)>=0,
         'ตรวจสอบชื่อและราคาของเสริม',isColor?'#panelPrice':'#panelAddons');
     }
-    add(3,Object.hasOwn(deliveries,draft._delivery) && (draft._delivery!=='fee' || money(draft._ship.fee)),
-      'เลือกวิธีจัดส่งและระบุค่าส่งให้ครบ',draft._delivery==='fee'?'[data-bind="_ship.fee"]':'#shipSection');
+    if(draft._delivery==='fee'){
+      add(3,money(draft._ship.fee),'กรอกค่าส่งมากกว่า 0 บาท หรือเลือก “ไม่ระบุ”','[data-bind="_ship.fee"]');
+    }
     const other = validateProduct(draft,draftIndex);
     if(other && rows.every(r=>r.ok)) add(2,false,other,'#panelPrice');
     return rows;
@@ -337,10 +338,10 @@ const productFlow = (() => {
       if(d.step!=null) show(+d.step);
       if(d.fix!=null) fix(lastChecks[+d.fix]);
       if(d.picture!=null){ picture=+d.picture; photos(); }
-      if(d.delivery){
+      if(d.delivery!=null && Object.hasOwn(deliveries,d.delivery)){
         if(draft._delivery==='fee') draft._previousFee=draft._ship.fee;
         draft._delivery=d.delivery;
-        draft._ship.fee=d.delivery==='free'?'0':d.delivery==='pickup'?'':draft._previousFee||'';
+        draft._ship.fee=d.delivery==='free'?'0':d.delivery==='fee'?(draft._previousFee||''):'';
         renderShipPanel(); refresh();
         if(d.delivery==='fee') $('panelShip').querySelector('input').focus();
       }
@@ -3187,9 +3188,11 @@ async function saveDraft(){
       if(oldId && oldId !== cleaned.id) delete shipFees[oldId];
       const feeTxt = String(shipIn.fee ?? '').trim();
       const noteTxt = String(shipIn.note ?? '').trim();
-      if(!draft._delivery && feeTxt === '' && !noteTxt) delete shipFees[cleaned.id];
+      // The same private entry stores non-shipping choices needed when reopening a product.
+      if(!draft._delivery && feeTxt === '' && !noteTxt && !draft._noFlower && !draft._noAddons) delete shipFees[cleaned.id];
       else{
-        const entry = { method: draft._delivery };
+        const entry = {};
+        if(draft._delivery) entry.method = draft._delivery;
         if(draft._noFlower) entry.noFlower = true;
         if(draft._noAddons) entry.noAddons = true;
         if(feeTxt !== '' && Number.isFinite(Number(feeTxt)) && Number(feeTxt) >= 0) entry.fee = Number(feeTxt);
