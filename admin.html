@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin-workflow.css">
 <script src="supabase-config.js"></script>
 </head>
 <body>
@@ -88,6 +89,7 @@
     <div class="page-head">
       <div class="page-title"><h2>สินค้า</h2><p class="page-sub" id="pageSub"></p></div>
       <div class="page-actions">
+        <button class="btn btn-ghost" id="localDrafts">แบบร่างในเครื่อง</button>
         <button class="btn btn-primary" id="addBtn">+ เพิ่มสินค้า</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
@@ -146,6 +148,7 @@
     </div>
   </main>
 
+    <dialog id="draftList" aria-label="แบบร่างในเครื่อง"></dialog>
     <section class="editor-page" id="editorPage" hidden aria-label="แก้ไขสินค้า">
       <div class="ed-sticky">
       <div class="ed-bar">
@@ -155,22 +158,41 @@
           <p class="drawer-sub" id="editorSub"></p>
           <span class="ed-dirty" id="edDirty" hidden>● ยังไม่ได้บันทึก</span>
         </div>
-        <button class="btn btn-primary" id="saveBtn">บันทึกสินค้า</button>
+        <button class="btn btn-ghost" id="keepDraft" title="เก็บในเบราว์เซอร์นี้เท่านั้น">บันทึกแบบร่าง</button>
       </div>
       </div>
       <p class="editor-problem" id="editorProblem" hidden></p>
 
       <div class="ed-grid" id="editorBody">
         <div class="ed-main">
+          <nav id="editSteps" class="ed-card" aria-label="ขั้นตอนแก้ไขสินค้า"></nav>
           <div class="ed-card" id="cardMain"><div class="card-head"><h3><span class="ed-step">1</span>ข้อมูลสินค้า</h3></div><div class="card-body" id="panelMain"></div></div>
           <div class="ed-card" id="cardMedia"><div class="card-head"><h3><span class="ed-step">2</span>รูปสินค้า</h3><small id="sumMedia"></small></div><div class="card-body" id="panelMedia"></div></div>
           <div class="ed-card" id="cardPrice"><div class="card-head"><h3><span class="ed-step">3</span>ราคาและตัวเลือก (สี / แบบ)</h3><small id="sumPrice"></small></div><div class="card-body" id="panelPrice"></div></div>
-          <div class="ed-more" id="edMore">
-            <div class="ed-more-head"><h3>เพิ่มเติม</h3><small>ไม่บังคับ กดเปิดเมื่อจำเป็น</small></div>
-            <details class="ed-card ed-fold" id="cardAddons"><summary class="card-head"><h3>ของเสริม</h3><small id="sumAddons"></small></summary><div class="card-body" id="panelAddons"></div></details>
-          <details class="ed-card ed-fold" id="cardShip"><summary class="card-head"><h3>ค่าส่ง</h3><small id="sumShip"></small></summary><div class="card-body" id="panelShip"></div></details>
           <details class="ed-card ed-fold" id="cardReviews"><summary class="card-head"><h3>รูปรีวิวลูกค้า</h3><small id="sumReviews"></small></summary><div class="card-body" id="panelReviews"></div></details>
+          <div class="ed-card" id="edMore">
+            <div class="card-head"><h3><span class="ed-step">4</span>คุณสมบัติและการจัดส่ง</h3></div>
+            <div id="productTags"></div>
+            <div class="wf-section" id="extraSection">
+              <h4>ของเสริม <small id="sumAddons"></small></h4>
+              <div id="addonChoice"></div>
+              <div id="panelAddons" class="card-body"></div>
+            </div>
+            <div class="wf-section" id="shipSection">
+              <h4>การจัดส่ง <small id="sumShip"></small></h4>
+              <div id="shipChoice"></div>
+              <div id="panelShip" class="card-body"></div>
+            </div>
+          </div>
+          <div class="ed-card" id="cardCheck">
+            <div class="card-head"><h3><span class="ed-step">5</span>ตรวจสอบก่อนบันทึก</h3></div>
+            <div id="productCheck"></div>
             <div class="ed-more-row"><div><b>ภาพแคตตาล็อกของสินค้านี้</b><small>ดาวน์โหลดเป็นไฟล์ภาพ (ใช้ข้อมูลที่กำลังแก้ ไม่ต้องกดบันทึกก่อน)</small></div><button class="btn btn-ghost ed-poster" id="posterOneBtn" title="โหลดภาพแคตตาล็อกของสินค้านี้ — ใช้ข้อมูลที่กำลังแก้อยู่ ไม่ต้องกดบันทึกก่อน ถ้ามีหลายสี/แบบจะได้เป็นไฟล์ ZIP"><span aria-hidden="true">⬇</span><span class="ed-poster-txt"> ภาพแคตตาล็อก</span></button></div>
+          </div>
+          <div id="stepFooter">
+            <button type="button" id="stepBack" class="btn btn-ghost">← ย้อนกลับ</button>
+            <button type="button" id="stepNext" class="btn btn-primary">ถัดไป →</button>
+            <button type="button" id="saveBtn" class="btn btn-primary" hidden>บันทึกสินค้า</button>
           </div>
         </div>
         <div class="ed-side">
@@ -181,8 +203,10 @@
               <p class="pv-name" id="pvName"></p>
               <p class="pv-price" id="pvPrice"></p>
               <span class="badge badge-ok" id="pvReady" hidden>พร้อมส่ง</span>
+              <div id="previewImages"></div>
             </div>
           </div>
+          <section id="completeMeter" class="ed-card" aria-live="polite"></section>
         </div>
       </div>
     </section>
@@ -390,6 +414,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
-<script src="admin.js" defer></script>
+<script src="admin-workflow.js" defer></script>
+<script src="admin.js?v=steps1" defer></script>
 </body>
 </html>
