@@ -111,7 +111,7 @@ const productFlow = (() => {
   }
   const swatches = {'ชมพู':'#f296bb','แดง':'#d93749','ส้ม/เหลือง':'linear-gradient(135deg,#ff8228,#ffdf63)',
     'ขาว/ครีม':'#fff9ec','ม่วง':'#ab7cda','ฟ้า/น้ำเงิน':'#508fdc','คละสี':'conic-gradient(#ff769a,#fadc63,#8fe0bd,#a999ff,#ff769a)',
-    'ขาว':'white','ดำ':'#292828','น้ำตาล':'#a57553','เขียว':'#69b680','เหลือง':'#ffdb4c','ฟ้า':'#7bb8f6'};
+    'ขาว':'white','ดำ':'#292828','น้ำตาล':'#a57553','เขียว':'#69b680','เหลือง':'#ffdb4c','ส้ม':'#ff8228','ฟ้า':'#7bb8f6','น้ำเงิน':'#2252bb'};
   function group(k,title,values){
     const current = draft[k] || [];
     const all = [...new Set([...values,...current])];
