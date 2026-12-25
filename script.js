@@ -77,7 +77,7 @@ try{
   localStorage.removeItem('sfbFestOff');   // คีย์ของเวอร์ชันแรก (สวิตช์เดียว) เลิกใช้แล้ว
 }catch(_){}
 let festivalCur = '';
-const festivalFx = { cv:null, raf:0, rt:0, onResize:null, onVis:null };
+const festivalFx = { stopSeason:null, cv:null, raf:0, rt:0, onResize:null, onVis:null };
 function festivalPick(){
   let q = '';
   try{
@@ -91,6 +91,7 @@ function festivalPick(){
 }
 function festivalFxStop(){
   const f = festivalFx;
+  if(f.stopSeason){ f.stopSeason(); f.stopSeason = null; }
   if(f.raf){ cancelAnimationFrame(f.raf); f.raf = 0; }
   clearTimeout(f.rt);
   if(f.onResize){ window.removeEventListener('resize', f.onResize); f.onResize = null; }
@@ -100,6 +101,10 @@ function festivalFxStop(){
 }
 // อนุภาคลอย — อยู่ใต้แถบบน (1000) และใต้หน้าต่าง/ตะกร้าทั้งหมด · fx: snow heart sparkle petal drop rain bubble leaf ember light
 function festivalFxStart(cfg){
+  if(festivalCur === 'christmas' || festivalCur === 'valentine'){
+    festivalFx.stopSeason = startShopSeason(festivalCur);
+    if(festivalFx.stopSeason) return;
+  }
   if(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; // เครื่องตั้งลดแอนิเมชัน → ไม่ขยับ
   const f = festivalFx, fx = cfg.fx, fill = cfg.fill || '255,255,255', stroke = cfg.stroke || '';
   const cv = document.createElement('canvas');
@@ -224,6 +229,518 @@ function festivalFxStart(cfg){
   document.addEventListener('visibilitychange', f.onVis);
   window.addEventListener('resize', f.onResize);
 }
+// เฉพาะคริสต์มาสและวาเลนไทน์ แยกของตกแต่งบนสไลด์ออกจากอนุภาคทั่วหน้าร้าน
+function startShopSeason(theme) {
+  const root = document.documentElement;
+  const hero = document.getElementById('dtHero');
+  const catalog = document.getElementById('catalog');
+  const field = document.createElement('canvas');
+  const trim = document.createElement('canvas');
+  const rose = theme === 'valentine';
+  if (
+    !hero ||
+    !catalog ||
+    !field.getContext('2d') ||
+    !trim.getContext('2d') ||
+    !window.Path2D ||
+    !window.ResizeObserver ||
+    !window.IntersectionObserver
+  )
+    return null;
+
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const copy = hero.querySelector('.dt-hero-copy');
+  const visible = new Set();
+  const inView = new IntersectionObserver(
+    (entries) => {
+      for (const item of entries) {
+        if (item.isIntersecting) visible.add(item.target);
+        else visible.delete(item.target);
+      }
+    },
+    { rootMargin: '40px' }
+  );
+  function watchCards() {
+    inView.disconnect();
+    visible.clear();
+    catalog.querySelectorAll('.card-body').forEach((el) => inView.observe(el));
+  }
+  const cards = new MutationObserver(watchCards);
+  cards.observe(catalog, { childList: true });
+  watchCards();
+  field.className = 'sfb-fx';
+  // เหนือหน้ารีวิว (1041) และไม่รับการคลิก
+  field.style.zIndex = '1042';
+  trim.className = 'sfb-hero-fx';
+  trim.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10';
+  for (const layer of [field, trim]) layer.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(field);
+  hero.appendChild(trim);
+
+  let raf = 0,
+    last = 0,
+    time = 1.62,
+    onScreen = false,
+    disposed = false;
+  let drawField, drawTrim, fieldKey, trimKey;
+  const heroObserver = new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+  });
+  heroObserver.observe(hero);
+
+  function resize() {
+    const small = window.innerWidth < 860;
+    const ratio = Math.min(window.devicePixelRatio || 1, small ? 1.75 : 1.5);
+    const w = root.clientWidth,
+      h = root.clientHeight;
+    const nextField = [w, h, small, ratio].join('/');
+    const nextTrim = [hero.clientWidth, hero.clientHeight, small, ratio].join('/');
+    if (w && h && fieldKey !== nextField) {
+      fieldKey = nextField;
+      field.width = Math.round(w * ratio);
+      field.height = Math.round(h * ratio);
+      field.style.width = w + 'px';
+      field.style.height = h + 'px';
+      drawField = seasonPainter(field, small, rose, { w, h });
+    }
+    if (hero.clientWidth && hero.clientHeight && trimKey !== nextTrim) {
+      trimKey = nextTrim;
+      trim.width = Math.round(hero.clientWidth * ratio);
+      trim.height = Math.round(hero.clientHeight * ratio);
+      drawTrim = seasonPainter(trim, small, rose);
+    }
+  }
+  // จำกัดอัตราการวาดภาพเพื่อลดงานบนมือถือ ไม่วาดแบนเนอร์เมื่อเลื่อนพ้นจอ
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    if (last && now - last < 31) return;
+    if (last) time += Math.min(0.08, (now - last) / 1000);
+    last = now;
+    const quiet = Array.from(visible, (el) => el.getBoundingClientRect());
+    if (onScreen) {
+      const uploaded = root.classList.contains('hcar-up');
+      if (copy && !uploaded) quiet.push(copy.getBoundingClientRect());
+      if (drawTrim) drawTrim(time, uploaded);
+    }
+    if (drawField) drawField(time, false, quiet);
+  }
+  function sync() {
+    const hide =
+      disposed ||
+      reduced.matches ||
+      document.hidden ||
+      root.classList.contains('pd-open') ||
+      root.classList.contains('no-anim');
+    if (hide) {
+      cancelAnimationFrame(raf);
+      raf = last = 0;
+      field.hidden = trim.hidden = true;
+    } else if (!raf) {
+      field.hidden = trim.hidden = false;
+      raf = requestAnimationFrame(frame);
+    }
+  }
+  const sizeObserver = new ResizeObserver(resize);
+  sizeObserver.observe(hero);
+  const state = new MutationObserver(sync);
+  state.observe(root, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('visibilitychange', sync);
+  window.addEventListener('resize', resize);
+  if (reduced.addEventListener) reduced.addEventListener('change', sync);
+  else reduced.addListener(sync);
+  resize();
+  sync();
+  return function stop() {
+    disposed = true;
+    sync();
+    for (const ob of [state, sizeObserver, cards, heroObserver, inView]) ob.disconnect();
+    visible.clear();
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('visibilitychange', sync);
+    if (reduced.removeEventListener) reduced.removeEventListener('change', sync);
+    else reduced.removeListener(sync);
+    trim.remove();
+    field.remove();
+  };
+}
+
+function seasonPainter(canvas, small, rose, screen = null) {
+  const g = canvas.getContext('2d'),
+    W = screen ? screen.w : small ? 366 : 1425,
+    H = screen ? screen.h : small ? 188.44 : 600,
+    pi = Math.PI,
+    tau = 2 * pi,
+    { sin, cos } = Math;
+  let seed = 741;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    clamp = (x) => Math.min(1, Math.max(0, x));
+  const particles = Array.from({ length: 154 }, (_, i) => ({
+    x: rnd(),
+    y: (0.17 + i * 0.61803) % 1,
+    d: rnd(),
+    a: tau * rnd(),
+    v: rnd(),
+    b: tau * rnd()
+  }));
+  const branch = document.createElement('canvas');
+  if (!screen && !rose) {
+    branch.width = 550;
+    branch.height = 458;
+  }
+  const c = branch.getContext('2d');
+  c.scale(2, 2);
+  function twig(x, y, l, a, depth) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(a);
+    c.lineCap = 'round';
+    c.lineWidth = depth ? 2.5 : 1.3;
+    c.strokeStyle = '#73522a';
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(l, 0);
+    c.stroke();
+    for (let i = 0; i < l; i += 1.25) {
+      for (let k of [-1, 1]) {
+        if (depth && i % 20 === 0 && i < l * 0.83)
+          twig(i, 0, (0.32 + rnd() * 0.25) * (l - i * 0.82), k * (0.27 + rnd() * 0.58), 0);
+        const n = (7 + 14 * rnd()) * Math.min(1, (l + 8 - i) / 30);
+        c.beginPath();
+        c.lineWidth = 0.55 + rnd() * 0.85;
+        c.strokeStyle = ['#12472e', '#276042', '#173f32', '#50805b', '#91a86c'][Math.floor(rnd() * 4.25)];
+        c.moveTo(i, 0);
+        c.quadraticCurveTo(i + n * 0.5, n * 0.46 * k, i + n, n * k * (0.3 + rnd() * 0.65));
+        c.stroke();
+      }
+    }
+    c.restore();
+  }
+  if (!screen && !rose) {
+    twig(-13, 7, 147, 0.42, 1);
+    twig(-10, 8, 173, 0.06, 1);
+    twig(0, 0, 123, 1.28, 1);
+  }
+  function beam(x, y, r, middle, edge) {
+    const b = g.createRadialGradient(x, y, 0, x, y, r);
+    b.addColorStop(0, middle);
+    b.addColorStop(1, edge);
+    g.fillStyle = b;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
+  function lamp(x, y, r, intensity) {
+    g.save();
+    g.globalAlpha *= intensity;
+    beam(x, y, r * 5, '#ffba36e8', '#ffc64700');
+    g.fillStyle = '#fffbcf';
+    g.beginPath();
+    g.arc(x, y, r, 0, tau);
+    g.fill();
+    g.restore();
+  }
+  function star(x, y, r, intensity) {
+    g.save();
+    g.globalAlpha *= intensity;
+    g.translate(x, y);
+    beam(0, 0, r * 1.65, '#ffd060ea', '#ffbc3200');
+    g.beginPath();
+    g.moveTo(0, -r);
+    for (let j = 0; j < 4; j++) {
+      g.quadraticCurveTo(0.075 * r, -0.075 * r, r, 0);
+      g.rotate(pi / 2);
+    }
+    g.fillStyle = '#fffce3';
+    g.fill();
+    g.restore();
+  }
+  function ornament(x, len, r, red, t) {
+    g.save();
+    g.translate(x, 0);
+    g.rotate(0.078 * sin(1.66 * t + x));
+    g.strokeStyle = '#bc9542';
+    g.lineWidth = 1.3;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, len);
+    g.stroke();
+    g.translate(0, len + r);
+    g.fillStyle = '#bc8e36';
+    g.fillRect(-r * 0.25, -1.26 * r, r * 0.5, r * 0.4);
+    let b = g.createRadialGradient(-0.42 * r, -0.46 * r, 0.02 * r, 0, 0, r);
+    (red
+      ? ['#ffe0c3', '#fa5556', '#b1092b', '#680d24', '#d83344']
+      : ['#fffdf0', '#ffe7a0', '#e7b559', '#a46623', '#e8b668']
+    ).forEach((s, i) => b.addColorStop([0, 0.2, 0.53, 0.89, 1][i], s));
+    g.fillStyle = b;
+    g.beginPath();
+    g.arc(0, 0, r, 0, tau);
+    g.fill();
+    star(-0.39 * r, -0.48 * r, r * (0.31 + 0.17 * sin(t * 2.8)), 0.99);
+    g.restore();
+  }
+  function fir(t) {
+    g.save();
+    g.translate(0, H - (small ? 3 : 5));
+    g.scale(small ? 0.17 : 1, small ? -0.17 : -1);
+    g.drawImage(branch, 0, 0, 275, 229);
+    [
+      [18, 78],
+      [59, 49],
+      [17, 24],
+      [105, 14],
+      [139, 26],
+      [81, 31],
+      [34, 101]
+    ].forEach(([x, y], i) => lamp(x, y, 3.5, 0.72 + 0.27 * sin(2.75 * t + i * 1.6)));
+    g.restore();
+    if (!small) {
+      g.save();
+      g.translate(0, 65);
+      g.scale(0.55, 0.55);
+      ornament(54, 88, 27, true, t);
+      ornament(124, 46, 18, false, t);
+      g.drawImage(branch, 0, 0, 275, 229);
+      lamp(34, 47, 4, 0.84);
+      lamp(94, 25, 4, 0.91);
+      lamp(141, 14, 3, 0.74);
+      g.restore();
+    }
+    for (let i = 0; i < 2; i++) {
+      const k = 0.5 + 0.5 * sin(t * 2.6 + i * pi);
+      star(
+        small ? 90 + (i ? 55 : -55) : 412 + (i ? 83 : -83),
+        small ? 22 : 111,
+        (small ? 4 : 9) * (1 + k),
+        0.69 + 0.31 * k
+      );
+    }
+  }
+  const crystals = new Path2D();
+  for (let j = 0; j < 6; j++) {
+    const a = (j * pi) / 3;
+    function xy(x, y) {
+      return [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)];
+    }
+    crystals.moveTo(0, 0);
+    crystals.lineTo(...xy(0, 1));
+    for (let s of [-1, 1]) {
+      crystals.moveTo(...xy(0.25 * s, 0.82));
+      crystals.lineTo(...xy(0, 0.57));
+      crystals.moveTo(...xy(0.14 * s, 0.47));
+      crystals.lineTo(...xy(0, 0.32));
+    }
+  }
+  const marks = small
+    ? [
+        [124, 43],
+        [166, 117],
+        [124, 145],
+        [29, 31],
+        [266, 121],
+        [358, 95]
+      ]
+    : [
+        [479, 104],
+        [560, 397],
+        [481, 499],
+        [120, 63],
+        [1035, 374],
+        [1395, 294]
+      ];
+  const lights = small
+    ? [
+        [10, 34],
+        [31, 9],
+        [51, 11],
+        [356, 26],
+        [336, 7],
+        [340, 176],
+        [15, 136]
+      ]
+    : [
+        [38, 64],
+        [89, 13],
+        [127, 13],
+        [1400, 171],
+        [1360, 22],
+        [1328, 558],
+        [14, 313]
+      ];
+  // กลีบโค้งหมุนตามลม สลับผิวด้านสว่างและด้านเข้ม
+  function drawRose(p, i, t, size) {
+    const tiltAngle = p.a + t * (1.35 + p.d * 0.66) + sin(t * 1.8 + p.b) * 0.65;
+    const roll = p.b + 0.82 * sin(t * 1.8 + p.a) + t * (p.v - 0.5) * 1.5;
+    const tilt = cos(tiltAngle),
+      curl = sin(tiltAngle);
+    g.rotate(roll);
+    g.scale(size, size);
+    function point(u, v) {
+      const h = 0.32 * (u * u + v * v) - 0.12 * v + 0.16 * u * v;
+      return [u * tilt + h * curl, v * 0.89 + 0.12 * u * curl];
+    }
+    const edge = new Path2D();
+    edge.moveTo(...point(0, 1));
+    function curve(a, b, c, d, e, f) {
+      edge.bezierCurveTo(...point(a, b), ...point(c, d), ...point(e, f));
+    }
+    curve(-0.42, 0.89, -1.1, 0.28, -0.92, -0.54);
+    curve(-0.84, -1.05, -0.34, -1.11, -0.07, -0.88);
+    curve(0.34, -1.14, 0.88, -0.94, 0.9, -0.55);
+    curve(1.03, 0.14, 0.5, 0.82, 0, 1);
+    edge.closePath();
+    const light = i % 3 === 0 || tilt < -0.28;
+    const color = g.createLinearGradient(-0.6, -0.83, 0.47, 0.78);
+    color.addColorStop(0, light ? '#fff0ed' : '#ff91a8');
+    color.addColorStop(0.32, light ? '#ffa7b6' : '#ea375f');
+    color.addColorStop(0.85, light ? '#e85a7b' : '#9e0936');
+    color.addColorStop(1, light ? '#fee2db' : '#ff8493');
+    g.fillStyle = color;
+    g.fill(edge);
+    g.clip(edge);
+    g.lineWidth = 0.045;
+    g.strokeStyle = '#ffd5c784';
+    g.stroke(edge);
+    g.beginPath();
+    g.moveTo(...point(0, 1));
+    g.quadraticCurveTo(...point(-0.16, 0.12), ...point(0.21, -0.86));
+    g.lineTo(...point(0.88, -0.8));
+    g.lineTo(...point(0.95, 0.98));
+    g.closePath();
+    g.fillStyle = 'rgba(255,204,219,' + (0.12 + 0.1 * curl) + ')';
+    g.fill();
+  }
+  function valentines(t, uploaded) {
+    const points = small
+      ? [
+          [14, 42],
+          [352, 160],
+          [179, 22],
+          [289, 151]
+        ]
+      : [
+          [75, 166],
+          [740, 479],
+          [1310, 142],
+          [121, 479],
+          [775, 95],
+          [1380, 452]
+        ];
+    points.forEach(([x, y], i) => {
+      const k = (0.5 + 0.5 * sin(t * 2.25 + 2.3 * i)) ** 3;
+      star(x, y, (small ? 5 : 14) * (0.5 + k), 0.28 + 0.62 * k);
+    });
+    if (uploaded) return;
+    // ปลายริบบิ้นและหัวใจบริเวณมุมล่าง เว้นพื้นที่ป้ายทักทายและปุ่ม
+    g.save();
+    g.translate(0, H - 5);
+    if (small) g.scale(0.21, 0.21);
+    const satin = g.createLinearGradient(0, -75, 0, 0);
+    ['#9c1845', '#ee6a91', '#ffd2dd', '#c01a52'].forEach((color, i) => satin.addColorStop(i / 3, color));
+    g.fillStyle = satin;
+    g.beginPath();
+    g.moveTo(-2, -76);
+    g.bezierCurveTo(51, -113, 51, -8, 160, -22);
+    g.bezierCurveTo(107, -27, 114, 4, 64, -6);
+    g.bezierCurveTo(24, -14, 21, -69, -2, -29);
+    g.fill();
+    g.translate(44, -47 + 2 * sin(t * 1.4));
+    g.rotate(-0.22 + 0.06 * sin(t * 1.6));
+    g.beginPath();
+    g.moveTo(0, 25);
+    g.bezierCurveTo(-65, -14, -19, -49, 0, -21);
+    g.bezierCurveTo(19, -49, 65, -14, 0, 25);
+    g.fillStyle = '#be1547';
+    g.fill();
+    g.strokeStyle = '#ffdfba';
+    g.lineWidth = 2;
+    g.stroke();
+    star(-14, -18, 9, 0.67 + 0.3 * cos(t * 3));
+    g.restore();
+  }
+
+  function draw(t, uploaded, quiet = []) {
+    g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    g.clearRect(0, 0, W, H);
+
+    if (!screen) {
+      g.save();
+      g.beginPath();
+      g.rect(0, 0, W, H - (small ? 4 : 5));
+      g.clip();
+      if (rose) valentines(t, uploaded);
+      else if (uploaded) {
+        lights.forEach(([x, y], i) => lamp(x, y, small ? 2.45 : 6, 0.63 + 0.36 * sin(t * 2.48 + i * 1.55)));
+        marks.forEach(([x, y], i) => {
+          let p = (0.5 + 0.5 * cos(t * 2.5 + i * 2.4)) ** 4;
+          star(x, y, (small ? 11 : 30) * (0.36 + 0.87 * p), 0.4 + 0.59 * p);
+        });
+        const s = (t % 6) / 3.4;
+        if (s < 1) {
+          const x = small ? 77 + 146 * s : 289 + 388 * s;
+          const y = small ? 123 - 7.6 * sin(s * tau) - 20 * s ** 5 : 405 - 16 * sin(s * tau) - 52 * s ** 6;
+          star(x, y, small ? 5 : 13, sin(pi * s) ** 2 * 0.84);
+        }
+      } else fir(t);
+      g.restore();
+      return;
+    }
+    const count = rose ? (small ? 21 : 42) : small ? 66 : 154;
+    for (let i = 0; i < count; i++) {
+      const p = particles[i],
+        d = p.d;
+      const rate = ((small ? 1 : 1.3) * (26 + 41 * d + 8 * p.v)) / (H + 40),
+        u = (p.y + t * rate) % 1;
+      const y = (H + 40) * u - 20 + 4 * sin(t * 1.55 + p.b);
+      const x =
+        W * p.x +
+        (small ? 18 : 39) *
+          (sin(t * (0.56 + 0.41 * d) + p.a) + 0.45 * cos(t * 0.92 + p.b) + 0.2 * sin(2.1 * t + p.b));
+      const X = x / W;
+      let alpha = clamp((y + 7) / 23) * clamp((H + 6 - y) / 22) * (0.68 + 0.23 * d);
+      if (y < (small ? 54 : 65)) alpha *= 0.48;
+      if (!alpha) continue;
+      if (X < 0.09 || X > 0.91) alpha = Math.min(1, alpha * 1.22);
+      for (const box of quiet) {
+        if (y >= box.top - 5 && y <= box.bottom + 5 && x >= box.left - 3 && x <= box.right + 3) {
+          alpha *= 0.16;
+          break;
+        }
+      }
+      if (alpha < 0.075) continue;
+      const r = (small ? 0.66 : 1) * (1.5 + 3.8 * d);
+      g.save();
+      g.translate(x, y);
+      g.globalAlpha = alpha * (0.59 + 0.41 * d);
+      if (rose) {
+        if (i % 4 === 0) star(0, 0, r * 2, 0.64 + 0.29 * sin(t * 2.2 + p.a));
+        else drawRose(p, i, t, (small ? 0.6 : 1) * (9 + 12 * d));
+      } else if (i % 6 === 0) {
+        g.rotate(p.a + t * (0.28 + 0.32 * p.v) * (i % 12 ? 1 : -1));
+        const size = r * 2.27 + (small ? 1 : 2);
+        g.scale(size, size);
+        g.lineCap = 'round';
+        g.strokeStyle = i % 12 ? '#b37527c4' : '#7095bccc';
+        g.lineWidth = 0.25;
+        g.stroke(crystals);
+        g.strokeStyle = '#fffdf5';
+        g.lineWidth = small ? 0.135 : 0.117;
+        g.stroke(crystals);
+      } else {
+        const gold = i % 5 === 0;
+        beam(0, 0, r * 1.96, gold ? '#ffb533e8' : '#86a6cfb0', gold ? '#f7ce8100' : '#bddbff00');
+        if (i % 4) {
+          g.fillStyle = gold ? '#fff1bb' : '#fffefa';
+          g.beginPath();
+          g.arc(0, 0, 0.66 * r, 0, tau);
+          g.fill();
+        }
+        if (i % 17 === 1) star(0, 0, r * 2, 0.52 + 0.44 * sin(t * 2.4 + p.b));
+      }
+      g.restore();
+    }
+  }
+  return draw;
+}
+
 function festivalApply(){
   const t = festivalPick();
   if(t === festivalCur) return;
