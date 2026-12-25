@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Kanit:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="admin.css?v=steps3">
+<link rel="stylesheet" href="admin.css?v=catalog5">
 <script src="supabase-config.js"></script>
 </head>
 <body>
@@ -86,9 +86,10 @@
 
   <main class="page">
     <div class="page-head">
-      <div class="page-title"><h2>สินค้า</h2><p class="page-sub" id="pageSub"></p></div>
+      <div class="page-title"><h2>จัดการสินค้า</h2><p class="page-sub" id="pageSub"></p></div>
       <div class="page-actions">
-        <button class="btn btn-ghost" id="localDrafts">แบบร่างในเครื่อง</button>
+        <button type="button" class="btn btn-ghost" id="staffHelp" aria-haspopup="dialog">คู่มือพนักงาน</button>
+        <button class="btn btn-ghost" id="localDrafts" title="เปิดงานที่บันทึกไว้ในเบราว์เซอร์นี้ ยังไม่เผยแพร่">แบบร่างในเครื่อง</button>
         <button class="btn btn-primary" id="addBtn">+ เพิ่มสินค้า</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
@@ -100,43 +101,74 @@
       <span class="shop-alert-hint">เปิดกลับได้ที่ เมนูเจ้าของร้าน → ตั้งค่าร้าน</span>
     </div>
 
+    <div id="catalogSummary" role="group" aria-label="กรองสินค้าโดยสถานะ" hidden>
+      <button type="button" data-summary="all" class="summary-item sum-all" aria-pressed="true" title="รวมสินค้าที่ซ่อนอยู่">
+        <span class="summary-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg></span>
+        <span><span class="summary-label">ทั้งหมด</span><b>0</b></span>
+      </button>
+      <button type="button" data-summary="ready" class="summary-item sum-ready" aria-pressed="false" title="มีอย่างน้อยหนึ่งแบบพร้อมส่ง">
+        <span class="summary-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h13v11H8M4 17H2V6M15 10h4l3 4v3h-2M15 17h1M8 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0M20 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg></span>
+        <span><span class="summary-label">พร้อมส่ง</span><b>0</b></span>
+      </button>
+      <button type="button" data-summary="order" class="summary-item sum-order" aria-pressed="false" title="ยังไม่มีแบบที่พร้อมส่ง">
+        <span class="summary-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2"/></svg></span>
+        <span><span class="summary-label">สั่งทำ</span><b>0</b></span>
+      </button>
+      <button type="button" data-summary="hidden" class="summary-item sum-hidden" aria-pressed="false" title="ลูกค้ามองไม่เห็น">
+        <span class="summary-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20M6 6Q3 8 1 12q6 10 16 6M10 5q8-1 13 7l-3 4M9 9a4 4 0 0 0 6 6"/></svg></span>
+        <span><span class="summary-label">ซ่อนอยู่</span><b>0</b></span>
+      </button>
+      <button type="button" data-summary="fix" class="summary-item sum-fix" aria-pressed="false" title="สินค้าที่แสดงอยู่และข้อมูลไม่ครบ">
+        <span class="summary-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4q1.5-3 3 0l8.2 14Q23 21 20 21H4q-3 0-1.7-3zM12 9v5M12 17h.1"/></svg></span>
+        <span><span class="summary-label">ต้องแก้ไข</span><b>0</b></span>
+      </button>
+    </div>
+
     <div class="card list-card" id="listCard">
       <div class="tabs-row" id="catChips"></div>
       <div class="list-tools">
         <div class="lt-main">
-        <div class="search-wrap"><input type="search" id="searchBox" placeholder="ค้นหาชื่อสินค้า หรือรหัส เช่น s05"></div>
-        <select id="statusFilter" class="bulk-select flower-filter" aria-label="กรองตามสถานะสินค้า"></select>
+        <div class="search-wrap"><input type="search" id="searchBox" aria-label="ค้นหาชื่อสินค้า รหัส หรือชนิดดอกไม้" placeholder="ค้นหาชื่อหรือรหัส เช่น R02"></div>
+        <select id="flowerFilter" class="bulk-select flower-filter" aria-label="ชนิดดอกไม้"></select>
+        <select id="statusFilter" class="bulk-select flower-filter" aria-label="ตัวกรองเพิ่มเติม"></select>
+        <select id="sortProducts" class="bulk-select flower-filter" aria-label="เรียงสินค้า">
+          <option value="default">ลำดับหน้าร้าน</option>
+          <option value="asc">ราคาต่ำไปสูง</option>
+          <option value="desc">ราคาสูงไปต่ำ</option>
+          <option value="name">ชื่อ ก–ฮ</option>
+        </select>
+        <button type="button" id="clearFilters" class="btn btn-ghost btn-sm" hidden>ล้างตัวกรอง</button>
+        </div>
+        <div class="lt-sub">
+        <span class="list-meta" id="listMeta" role="status"></span>
+        <label class="grid-selall" id="gridSelAllWrap" hidden><input type="checkbox" id="selAll2"><span>เลือกทั้งหมดที่พบ</span></label>
+        <button type="button" class="btn btn-ghost btn-sm" id="selectMode" aria-pressed="false">เลือกหลายรายการ</button>
         <div class="view-switch" role="group" aria-label="รูปแบบการแสดงสินค้า">
-          <button type="button" class="vs-btn" id="viewGrid" data-view="grid" aria-pressed="true" title="มุมมองการ์ด">
+          <button type="button" class="vs-btn" id="viewGrid" data-view="grid" aria-pressed="true" aria-label="มุมมองการ์ด" title="มุมมองการ์ด">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2" y="2" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="11" y="2" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="2" y="11" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="11" y="11" width="7" height="7" rx="1.5" fill="currentColor"/></svg>
             <span>การ์ด</span>
           </button>
-          <button type="button" class="vs-btn" id="viewList" data-view="list" aria-pressed="false" title="มุมมองรายการ">
+          <button type="button" class="vs-btn" id="viewList" data-view="list" aria-pressed="false" aria-label="มุมมองรายการ" title="มุมมองรายการ">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><rect x="2" y="3" width="16" height="3" rx="1.2" fill="currentColor"/><rect x="2" y="8.5" width="16" height="3" rx="1.2" fill="currentColor"/><rect x="2" y="14" width="16" height="3" rx="1.2" fill="currentColor"/></svg>
             <span>รายการ</span>
           </button>
         </div>
         </div>
-        <div class="lt-sub">
-        <span class="list-meta" id="listMeta"></span>
-        <button type="button" class="fix-pill" id="fixPill" hidden></button>
-        <label class="grid-selall" id="gridSelAllWrap"><input type="checkbox" id="selAll2"><span>เลือกทั้งหมด</span></label>
-        </div>
       </div>
       <div class="bulkbar" id="bulkBar" hidden>
         <b id="bulkCount"></b>
-        <button class="btn btn-ghost btn-sm" id="bulkReady">ตั้งเป็นพร้อมส่ง</button>
-        <button class="btn btn-ghost btn-sm" id="bulkUnready">ยกเลิกพร้อมส่ง</button>
+        <button class="btn btn-ghost btn-sm" id="bulkReady">ตั้งพร้อมส่งทุกแบบ</button>
+        <button class="btn btn-ghost btn-sm" id="bulkUnready">ยกเลิกพร้อมส่งทุกแบบ</button>
         <button class="btn btn-ghost btn-sm" id="bulkHide">ซ่อนจากหน้าร้าน</button>
         <button class="btn btn-ghost btn-sm" id="bulkUnhide" hidden>เลิกซ่อน</button>
-        <select id="bulkCat" class="bulk-select"></select>
+        <select id="bulkCat" class="bulk-select" aria-label="เปลี่ยนหมวดหมู่ที่เลือก"></select>
         <button class="btn btn-ghost btn-sm is-danger" id="bulkDel">ลบ</button>
         <button class="btn btn-ghost btn-sm" id="bulkClear">ยกเลิกการเลือก</button>
       </div>
       <div class="tbl-head">
         <span class="sel-cell"></span>
         <span></span><span></span>
-        <span>สินค้า</span><span class="td-status">พร้อมส่ง</span><span class="td-price">ราคา</span><span class="td-cat">หมวดหมู่</span><span></span>
+        <span>สินค้า</span><span class="td-status">สถานะ</span><span class="td-price">ราคา</span><span class="td-cat">หมวดหมู่</span><span></span>
       </div>
       <div class="tbody" id="productList"></div>
     </div>
@@ -147,6 +179,21 @@
     </div>
   </main>
 
+    <dialog class="catalog-dialog" id="staffGuide" aria-labelledby="guideTitle">
+      <form method="dialog"><h3 id="guideTitle">คู่มือพนักงานใหม่</h3><button class="icon-btn" aria-label="ปิดคู่มือ">✕</button></form>
+      <ol>
+        <li><b>ค้นหาสินค้า</b> พิมพ์รหัส เช่น R02 หรือชื่อดอกไม้ แล้วเลือกหมวดหรือสถานะเพื่อกรองต่อ</li>
+        <li><b>ดูก่อนตอบลูกค้า</b> กด “ดูรายละเอียด” เพื่อเช็กรูป ราคา และแบบที่พร้อมส่ง สินค้าที่พร้อมส่งบางแบบจะนับในกลุ่มพร้อมส่งเพียงครั้งเดียว</li>
+        <li><b>ตรวจสถานะร้าน</b> แถบแจ้งเตือนด้านบนบอกว่าร้านปิดรับออเดอร์หรือซ่อนราคาอยู่หรือไม่ กดปุ่มรูปตาเพื่อดูตัวอย่างสินค้า</li>
+        <li><b>แก้ไขสินค้า</b> กด “แก้ไขสินค้า” แล้วตรวจข้อมูลก่อนบันทึก หากยังทำไม่เสร็จให้เก็บเป็นแบบร่างในเบราว์เซอร์นี้</li>
+        <li><b>จัดการหลายรายการ</b> กด “เลือกหลายรายการ” แล้วตรวจรหัสก่อนยืนยัน การเปลี่ยนคำค้น หมวด ตัวกรอง หรือลำดับจะยกเลิกการเลือก</li>
+        <li><b>ซ่อนหรือแสดงสินค้า</b> ใช้เมนู ⋯ บนสินค้า กลุ่ม “ทั้งหมด” รวมสินค้าที่ซ่อนอยู่ด้วย การซ่อนจะเก็บข้อมูลไว้</li>
+      </ol>
+    </dialog>
+    <dialog class="catalog-dialog" id="productPreview" aria-labelledby="previewTitle">
+      <form method="dialog"><h3 id="previewTitle">ตัวอย่างหน้าร้าน</h3><button class="icon-btn" aria-label="ปิดตัวอย่าง">✕</button></form>
+      <div id="previewContent"></div>
+    </dialog>
     <dialog id="draftList" aria-label="แบบร่างในเครื่อง"></dialog>
     <section class="editor-page" id="editorPage" hidden aria-label="แก้ไขสินค้า">
       <div class="ed-sticky">
@@ -422,6 +469,6 @@
     <button type="button" id="photoApply" class="btn btn-primary"></button>
   </div>
 </dialog>
-<script src="admin.js?v=steps4" defer></script>
+<script src="admin.js?v=catalog5" defer></script>
 </body>
 </html>
