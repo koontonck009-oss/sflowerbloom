@@ -373,7 +373,8 @@ let pricesHidden = false; // สวิตช์ "ซ่อนราคาบน�
 let draft = null;        // สินค้าที่กำลังแก้ไขอยู่
 let draftIndex = -1;     // -1 = สินค้าใหม่
 let filterCat = 'ทั้งหมด';   // หมวดหมู่ ('ทั้งหมด' หรือชื่อหมวด)
-let filterStatus = '';      // สถานะ: '' = ทั้งหมด · '__fix__' ต้องแก้ไข · '__multi__' มีหลายแบบ · '__notone__'/'__noocc__' ยังไม่ใส่โทนสี/โอกาส · '__hidden__' ซ่อนอยู่ (ใช้ร่วมกับหมวดหมู่ได้)
+let filterStatus = '', summaryMode = 'all', catalogSort = 'default';
+let multiSelect = false;
 let filterFlower = '';   // '' = ทุกชนิด · '__none__' = ช่อดอกไม้ที่ยังไม่ระบุชนิด · '__off__' = ชนิดนอกรายการหน้าร้าน · อื่นๆ = ชื่อชนิด
 let searchTerm = '';
 // มุมมองสินค้า: 'grid' (การ์ดเหมือนหน้าร้าน — ค่าเริ่มต้น) หรือ 'list' (ตาราง) จำค่าที่เลือกไว้ในเบราว์เซอร์
@@ -427,7 +428,7 @@ const MENU_ORDER = normMenuOrder(window.MENU_ORDER);
 // สถานะชนิดดอกไม้ของสินค้า: 'ok' | 'none' (ช่อดอกไม้ที่ยังไม่ระบุ) | 'off' (ค่านอกรายการหน้าร้าน) | 'skip' (หมวดอื่นที่ไม่มีค่า)
 function flowerStateOf(p){
   const t = String(p.flowerType ?? '').trim();
-  if(!t) return p.cat === 'ช่อดอกไม้' ? 'none' : 'skip';
+  if(!t) return p.cat === 'ช่อดอกไม้' && !shipOf(p.id)?.noFlower ? 'none' : 'skip';
   return FLOWER_TYPE_TAGS.includes(t) ? 'ok' : 'off';
 }
 function flowerMatchesFilter(p, f){
@@ -684,6 +685,9 @@ async function loadCatalog(){
       const data = snap.data() || {};
       const list = typeof data.json === 'string' ? JSON.parse(data.json) : data.list;
       catalog = Array.isArray(list) ? list : [];
+      selected.clear();
+      expanded.clear();
+      multiSelect = false;
       pricesHidden = data.hidePrices === true;
       ordersClosed = data.orderClosed !== false; // ไม่มีช่องนี้ = ปิดสั่งทำไว้ก่อน (ตรงกับหน้าร้าน)
       freePickupMin = parseFreeMin(data.freePickupMin);
@@ -1009,16 +1013,16 @@ function mainImageOf(p){
   if(p.image) return p.image;
   if(Array.isArray(p.images) && p.images[0]) return p.images[0];
   const c = (p.colors || [])[0];
-  if(c) return c.image || (c.images || [])[0] || '';
+  if(c && imgsOf(c).length) return imgsOf(c)[0];
   const s = (p.sizes || [])[0];
-  if(s && s.image) return s.image;
+  if(s && imgsOf(s).length) return imgsOf(s)[0];
   const v = (p.variants || [])[0];
-  if(v && v.image) return v.image;
+  if(v && imgsOf(v).length) return imgsOf(v)[0];
   return '';
 }
 
-function allCats(){
-  const used = new Set(catalog.filter(p => !p.hidden).map(p => p.cat).filter(Boolean));
+function allCats(includeHidden = false){
+  const used = new Set(catalog.filter(p => includeHidden || !p.hidden).map(p => p.cat).filter(Boolean));
   return ['ทั้งหมด', ...SHOP_CATS.filter(c => used.has(c)), ...[...used].filter(c => !SHOP_CATS.includes(c)).sort()];
 }
 
@@ -1031,12 +1035,12 @@ function variantInfoOf(p){
 
   const vs = list(p.variants);
   if(vs.length >= 2){
-    const total = comboList(list(p.options)).length;
+    const total = list(p.options).reduce((n,o) => n * list(o.values).length, 1);
     return {
       unit: 'แบบ',
       rows: vs.map(v => ({
         name: list(v.match).map(txt).filter(Boolean).join(' · ') || '(ยังไม่ตั้งชื่อ)',
-        price: num(v.price), image: v.image || '', ready: !!v.ready })),
+        price: num(v.price), image: v.image || list(v.images)[0] || '', ready: !!v.ready })),
       summary: list(p.options).filter(o => txt(o.name))
         .map(o => `${txt(o.name)} ${list(o.values).length}`).join(' · '),
       note: total > vs.length ? `เปิดขาย ${vs.length} จาก ${total} คู่ผสม` : ''
@@ -1044,21 +1048,31 @@ function variantInfoOf(p){
   }
 
   const ss = list(p.sizes).filter(s => txt(s.name));
+  const cs = list(p.colors).filter(c => txt(c.name));
+  if(ss.length && cs.length && ss.length*cs.length > 1){
+    return {
+      unit:'แบบ',
+      rows:cs.flatMap(c => ss.map(s => ({
+        name:`${txt(c.name)} · ${txt(s.name)}`,price:num(s.price),
+        image:imgsOf(c)[0] || imgsOf(s)[0] || '', ready:readyForChoice(p,c,s)
+      }))),
+      summary:`${cs.length} สี · ${ss.length} ไซซ์`, note:''
+    };
+  }
   if(ss.length >= 2){
     return {
       unit: 'ไซซ์',
-      rows: ss.map(s => ({ name: txt(s.name), price: num(s.price), image: s.image || '', ready: !!s.ready })),
+      rows: ss.map(s => ({ name: txt(s.name), price: num(s.price), image: imgsOf(s)[0] || '', ready: readyForChoice(p,null,s) })),
       summary: ss.map(s => txt(s.name)).join(' · '),
       note: ''
     };
   }
 
-  const cs = list(p.colors).filter(c => txt(c.name));
   if(cs.length >= 2){
     return {
       unit: 'สี',
       rows: cs.map(c => ({ name: txt(c.name), price: num(p.price),
-        image: c.image || list(c.images)[0] || '', ready: !!c.ready })),
+        image: c.image || list(c.images)[0] || '', ready: readyForChoice(p,c) })),
       summary: cs.map(c => txt(c.name)).join(' · '),
       note: ''
     };
@@ -1106,10 +1120,10 @@ function variantPanelHtml(p, i){
       <div class="vp-grid">
         ${info.rows.map(r => `
           <div class="vp-item">
-            ${thumbHtml(r.image, 'vp-thumb')}
+            ${thumbHtml(r.image || mainImageOf(p), 'vp-thumb')}
             <div class="vp-text">
               <p class="vp-name">${esc(r.name)}</p>
-              <p class="vp-price">${r.price ? baht(r.price) + ' บาท' : '<span class="vp-nop">ยังไม่มีราคา</span>'}${r.ready ? '<span class="tag tag-ready">พร้อมส่ง</span>' : ''}</p>
+              <p class="vp-price">${r.price ? baht(r.price) + ' บาท' : '<span class="vp-nop">ยังไม่มีราคา</span>'}${r.ready ? '<span class="tag tag-ready">พร้อมส่ง</span>' : '<span class="tag tag-order">สั่งทำ</span>'}</p>
             </div>
           </div>`).join('')}
       </div>
@@ -1122,52 +1136,105 @@ function variantPanelHtml(p, i){
 
 /* ───────────── มุมมองการ์ด (หน้าตาเหมือนหน้าร้าน) ───────────── */
 
-// สถานะพร้อมส่งระดับสินค้า: 'all' = ติ๊กที่สินค้า · 'some' = บางแบบ/สี/ไซซ์พร้อมส่ง · '' = ไม่มี
+// ตรงกับ currentReadyState ของหน้าร้านก่อนเลือกของเสริม
+// แบบเดิมใช้ค่าจากสี แล้วไซซ์ แล้วสินค้า เฉพาะเมื่อไม่ได้กำหนดค่าไว้
+function readyForChoice(p, color, size){
+  if(color && color.ready !== undefined) return !!color.ready;
+  if(size && size.ready !== undefined) return !!size.ready;
+  return !!p.ready;
+}
+
 function readyStateOf(p){
-  if(p.ready) return 'all';
-  const rows = [...(p.colors || []), ...(p.sizes || []), ...(p.variants || [])];
-  return rows.some(r => r && r.ready) ? 'some' : '';
+  // แบบใหม่ใช้สถานะของคู่ที่เปิดขายเท่านั้น แม้สินค้าเคยตั้งพร้อมส่งทั้งชิ้นไว้
+  if(p.options?.length || p.variants?.length){
+    const rows = p.variants || [];
+    if(!rows.some(v => v?.ready)) return '';
+    return rows.every(v => v?.ready) ? 'all' : 'some';
+  }
+  const colors = p.colors?.length ? p.colors : [null];
+  const sizes = p.sizes?.length ? p.sizes : [null];
+  let ready = false, madeToOrder = false;
+  for(const color of colors){
+    for(const size of sizes){
+      if(readyForChoice(p, color, size)) ready = true;
+      else madeToOrder = true;
+      if(ready && madeToOrder) return 'some';
+    }
+  }
+  return ready ? 'all' : '';
+}
+
+function setProductReady(p, enabled){
+  // ไม่เปลี่ยนของเสริม หรือคู่ที่ปิดขายไว้ใน pausedVariants
+  const options = p.options?.length || p.variants?.length;
+  const rows = options ? p.variants || [] : [...(p.colors || []), ...(p.sizes || [])];
+  if(enabled && !options) p.ready = true;
+  else delete p.ready;
+  for(const row of rows){
+    if(!row) continue;
+    if(enabled) row.ready = true;
+    else delete row.ready;
+  }
 }
 
 function cardHtml(p, i, filtering){
   const pi = priceInfo(p);
   const vinfo = variantInfoOf(p);
+  const isOpen = !multiSelect && !!vinfo && expanded.has(expandKey(p, i));
   const rs = readyStateOf(p);
+  const state = p.hidden ? 'hidden' : rs === 'all' ? 'ready' : rs === 'some' ? 'partial' : 'order';
   const fs = flowerStateOf(p);
   const warns = [];
-  if(!mainImageOf(p)) warns.push('<span class="tag tag-warn">ยังไม่มีรูป</span>');
-  if(fs === 'off') warns.push(`<span class="tag tag-warn">⚠ ${esc(String(p.flowerType).trim())}</span>`);
-  if(fs === 'none') warns.push('<span class="tag tag-warn">ยังไม่ระบุชนิด</span>');
+  const photo = mainImageOf(p);
+  if(!photo) warns.push('<span class="tag tag-warn">ยังไม่มีรูป</span>');
+  if(missingPrice(p)) warns.push('<span class="tag tag-warn">ราคาไม่ครบ</span>');
+  if(fs === 'off') warns.push(`<span class="tag tag-warn">ตรวจชนิดดอกไม้ ${esc(String(p.flowerType).trim())}</span>`);
+  if(fs === 'none') warns.push('<span class="tag tag-warn">ยังไม่ระบุชนิดดอกไม้</span>');
   warns.push(...attrWarnTags(p));
-  const isRange = pi.text.includes('–');
-  const priceTxt = pi.text === '—' ? 'ยังไม่มีราคา' : (isRange ? 'เริ่มต้น ' + pi.text.split('–')[0] : pi.text);
+  const price = pi.text === '—' ? '—' : (pi.text.includes('–') ? '<small>เริ่มต้น</small> ' : '') +
+    esc(pi.text.split('–')[0]) + ' <small>บาท</small>';
+  const label = esc([p.id, p.name].filter(Boolean).join(' '));
+  const toggleText = (rs === 'all' ? 'ยกเลิกพร้อมส่ง' : 'ตั้งเป็นพร้อมส่ง') + (vinfo ? 'ทุกแบบ' : '');
   return `
-    <div class="pcard${selected.has(i) ? ' is-selected' : ''}${p.hidden ? ' is-hidden' : ''}" data-i="${i}">
+    <div class="pcard${selected.has(i) ? ' is-selected' : ''}${p.hidden ? ' is-hidden' : ''}${isOpen ? ' is-open' : ''}" data-i="${i}">
       <div class="pc-photo">
-        ${thumbHtml(mainImageOf(p), 'pc-img')}
-        <span class="pc-sel sel-cell"><input type="checkbox" class="sel" data-i="${i}" aria-label="เลือก ${esc(p.name || p.id || '')}"${selected.has(i) ? ' checked' : ''}></span>
-        ${p.hidden ? '<span class="pc-hidden">ซ่อนอยู่</span>' : rs ? `<span class="pc-ready${rs === 'some' ? ' is-some' : ''}">${rs === 'some' ? 'พร้อมส่งบางแบบ' : 'พร้อมส่ง'}</span>` : ''}
-        <details class="menu pc-menu">
-          <summary class="icon-btn" title="เมนูอื่นๆ">⋯</summary>
-          <div class="menu-pop">
-            <button data-act="edit" data-i="${i}">แก้ไข</button>
-            <button data-act="ready-toggle" data-i="${i}">${p.ready ? 'ยกเลิกพร้อมส่ง' : 'ตั้งเป็นพร้อมส่ง'}</button>
-            <button data-act="copy" data-i="${i}">ทำสำเนา</button>
-            <button data-act="hide-toggle" data-i="${i}">${p.hidden ? 'เลิกซ่อน (กลับมาขาย)' : 'ซ่อนจากหน้าร้าน'}</button>
-            <button data-act="up" data-i="${i}" ${filtering || stepVisible(i, -1) < 0 ? 'disabled' : ''}>เลื่อนขึ้น</button>
-            <button data-act="down" data-i="${i}" ${filtering || stepVisible(i, 1) < 0 ? 'disabled' : ''}>เลื่อนลง</button>
-            <button class="is-danger" data-act="del" data-i="${i}">ลบสินค้า</button>
-          </div>
-        </details>
-        <span class="drag-handle pc-drag${filtering ? ' is-disabled' : ''}" draggable="${filtering ? 'false' : 'true'}" data-i="${i}" title="ลากเพื่อเรียงลำดับใหม่">⠿</span>
+        ${thumbHtml(photo, 'pc-img')}
+        <span class="pc-status pc-status-${state}">${esc(statusLabel(p))}</span>
+        <span class="pc-sel sel-cell"><input type="checkbox" class="sel" data-i="${i}" aria-label="เลือก ${label}"${selected.has(i) ? ' checked' : ''}></span>
+        ${multiSelect || filtering ? '' : `<span class="drag-handle pc-drag" draggable="true" data-i="${i}" title="ลากเพื่อเรียงลำดับใหม่">⠿</span>`}
       </div>
       <div class="pc-body">
+        <p class="pc-meta"><strong>${esc(p.id || '—')}</strong>${p.cat ? `<span>·&nbsp; ${esc(p.cat)}</span>` : ''}${shipTagHtml(p)}</p>
         <p class="pc-name">${esc(p.name || '(ยังไม่ตั้งชื่อ)')}</p>
-        <p class="pc-meta"><span>${esc(p.id || '—')}</span>${p.cat ? `<span>${esc(p.cat)}</span>` : ''}${shipTagHtml(p)}</p>
-        <p class="pc-price">${esc(priceTxt)}${priceTxt.startsWith('เริ่มต้น') || pi.text === '—' ? '' : '<small> บาท</small>'}</p>
-        ${vinfo ? `<span class="pc-multi">เลือกได้ ${vinfo.rows.length} ${vinfo.unit}</span>` : ''}
+        <p class="pc-price">${price}</p>
+        ${vinfo ? (multiSelect ? `<span class="pc-single">${vinfo.rows.length} ${vinfo.unit}</span>` :
+          `<button class="pc-expand" type="button" data-act="toggle-variants" data-i="${i}" aria-expanded="${isOpen}" aria-controls="vp-${i}">
+            ดูรายละเอียด ${vinfo.rows.length} ${vinfo.unit}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>`) : '<span class="pc-single">แบบเดียว</span>'}
         ${warns.length ? `<p class="pc-warns">${warns.join('')}</p>` : ''}
+        ${multiSelect ? '' : `<div class="pc-actions">
+          <button class="pc-edit" type="button" data-act="edit" data-i="${i}" aria-label="แก้ไขสินค้า ${label}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4M13 21h8"/></svg>
+            แก้ไขสินค้า
+          </button>
+          <button class="pc-preview" type="button" data-act="preview" data-i="${i}" title="ดูตัวอย่างหน้าร้าน" aria-label="ดูตัวอย่างหน้าร้าน ${label}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12Q12-4 23 12Q12 28 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+          <details class="menu pc-menu">
+            <summary class="icon-btn" title="เมนูอื่น ๆ" aria-label="เมนูอื่น ๆ ${label}">⋯</summary>
+            <div class="menu-pop">
+              <button type="button" data-act="ready-toggle" data-i="${i}">${toggleText}</button>
+              <button type="button" data-act="copy" data-i="${i}">ทำสำเนา</button>
+              <button type="button" data-act="hide-toggle" data-i="${i}">${p.hidden ? 'แสดงบนหน้าร้าน' : 'ซ่อนจากหน้าร้าน'}</button>
+              <button type="button" data-act="up" data-i="${i}" ${filtering || stepVisible(i, -1) < 0 ? 'disabled' : ''}>เลื่อนขึ้น</button>
+              <button type="button" data-act="down" data-i="${i}" ${filtering || stepVisible(i, 1) < 0 ? 'disabled' : ''}>เลื่อนลง</button>
+              <button type="button" class="is-danger" data-act="del" data-i="${i}">ลบสินค้า</button>
+            </div>
+          </details>
+        </div>`}
       </div>
+      ${isOpen ? variantPanelHtml(p, i) : ''}
     </div>`;
 }
 
@@ -1178,85 +1245,118 @@ function applyViewMode(){
   document.querySelectorAll('.vs-btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === viewMode)));
 }
 
-function needsFix(p){ return !p.hidden && (priceInfo(p).text === '—' || !mainImageOf(p)); }
+function statusLabel(p){
+  if(p.hidden) return 'ซ่อนอยู่';
+  const rs = readyStateOf(p);
+  return rs === 'all' ? 'พร้อมส่ง' : rs === 'some' ? 'พร้อมส่งบางแบบ' : 'สั่งทำ';
+}
+
+function missingPrice(p){
+  const rows = p.options?.length || p.variants?.length ? p.variants : p.sizes;
+  return rows?.length ? rows.some(row => num(row.price) <= 0) : !!p.options?.length || num(p.price) <= 0;
+}
+
+function needsFix(p){
+  if(p.hidden) return false;
+  return missingPrice(p) || !mainImageOf(p) || ['none','off'].includes(flowerStateOf(p))
+    || attrMissing(p, 'tones') || attrMissing(p, 'occasions');
+}
+
+// นับเป็นสินค้า ไม่ใช่จำนวนแบบ กลุ่มข้อมูลไม่ครบอาจซ้ำกับกลุ่มพร้อมส่งหรือสั่งทำ
+function matchesSummary(p, mode){
+  switch(mode){
+    case 'ready': return !p.hidden && !!readyStateOf(p);
+    case 'order': return !p.hidden && !readyStateOf(p);
+    case 'hidden': return !!p.hidden;
+    case 'fix': return needsFix(p);
+    default: return true;
+  }
+}
+
+const detailFilters = [
+  ['', 'ตัวกรองเพิ่มเติม', () => true],
+  ['partial', 'พร้อมส่งบางแบบ', p => readyStateOf(p) === 'some'],
+  ['multi', 'มีหลายแบบ', isMulti],
+  ['notone', 'ยังไม่ใส่โทนสี', p => attrMissing(p, 'tones')],
+  ['noocc', 'ยังไม่ใส่โอกาส', p => attrMissing(p, 'occasions')],
+  ['missingPrice', 'ราคาไม่ครบ', missingPrice],
+  ['missingImage', 'ยังไม่มีรูป', p => !mainImageOf(p)]
+];
+
+function minCatalogPrice(p){
+  const rows = p.variants?.length ? p.variants : p.sizes;
+  return rows?.length ? Math.min(...rows.map(r => num(r.price)).filter(n => n > 0))
+    : num(p.price) > 0 ? num(p.price) : Infinity;
+}
 
 function visibleProducts(){
-  const q = searchTerm.trim().toLowerCase();
-  return catalog
-    .map((p, i) => ({ p, i }))
-    // สินค้าที่ซ่อนอยู่จะโผล่เฉพาะแท็บ "ซ่อนอยู่" ส่วนแท็บอื่นเห็นแต่สินค้าที่ยังขาย
-    .filter(({ p }) => filterStatus === '__hidden__' ? !!p.hidden : !p.hidden)
-    .filter(({ p }) => filterStatus !== '__fix__' || needsFix(p))
-    .filter(({ p }) => filterStatus !== '__multi__' || isMulti(p))
-    .filter(({ p }) => filterStatus !== '__notone__' || attrMissing(p, 'tones'))
-    .filter(({ p }) => filterStatus !== '__noocc__' || attrMissing(p, 'occasions'))
-    .filter(({ p }) => filterCat === 'ทั้งหมด' || p.cat === filterCat)
-    .filter(({ p }) => !q ||
-      String(p.name || '').toLowerCase().includes(q) ||
-      String(p.id || '').toLowerCase().includes(q) ||
-      String(p.flowerType || '').toLowerCase().includes(q))
-    .filter(({ p }) => flowerMatchesFilter(p, filterFlower));
+  const terms = searchTerm.trim().toLowerCase().split(/\s+/);
+  const detail = (detailFilters.find(([value]) => value === filterStatus) || detailFilters[0])[2];
+  const rows = catalog.map((p,i) => ({p,i})).filter(({p}) => {
+    if(!matchesSummary(p,summaryMode) || !detail(p)) return false;
+    if(filterCat !== 'ทั้งหมด' && p.cat !== filterCat) return false;
+    if(!flowerMatchesFilter(p,filterFlower)) return false;
+    const text = [p.id,p.name,p.flowerType].join(' ').toLowerCase();
+    return terms.every(t => text.includes(t));
+  });
+  // เรียงเฉพาะผลลัพธ์ ทุกปุ่มยังอ้างอิงดัชนีเดิมใน catalog
+  if(catalogSort === 'name') rows.sort((a,b) => String(a.p.name || '').localeCompare(String(b.p.name || ''),'th',{numeric:true}));
+  if(catalogSort === 'asc' || catalogSort === 'desc'){
+    rows.sort((a,b) => {
+      const x = minCatalogPrice(a.p), y = minCatalogPrice(b.p);
+      if(!Number.isFinite(x) || !Number.isFinite(y)) return Number.isFinite(y) - Number.isFinite(x);
+      return catalogSort === 'asc' ? x-y : y-x;
+    });
+  }
+  return rows;
 }
 
 function renderBulk(rows){
-  const n = selected.size;
+  const visible = new Set(rows.map(r => r.i));
+  for(const i of selected) if(!multiSelect || !visible.has(i)) selected.delete(i);
+  const n = selected.size, picks = [...selected].map(i => catalog[i]);
+  $('listCard').classList.toggle('is-selecting', multiSelect);
+  $('selectMode').textContent = multiSelect ? 'ออกจากโหมดเลือก' : 'เลือกหลายรายการ';
+  $('selectMode').setAttribute('aria-pressed',String(multiSelect));
+  $('selectMode').disabled = !rows.length && !multiSelect;
+  $('gridSelAllWrap').hidden = !multiSelect || !rows.length;
+  $('selAll2').checked = n > 0 && n === visible.size;
+  $('selAll2').indeterminate = n > 0 && n < visible.size;
   $('bulkBar').hidden = !n;
   $('bulkCount').textContent = `เลือกแล้ว ${n} รายการ`;
-  const vis = rows.map(r => r.i);
-  const all = vis.length > 0 && vis.every(i => selected.has(i));
-  const some = !all && vis.some(i => selected.has(i));
-  ['selAll2'].forEach(id => { $(id).checked = all; $(id).indeterminate = some; });
-  const selReady = [...selected].filter(i => catalog[i]);
-  const allReady = selReady.length > 0 && selReady.every(i => catalog[i].ready);
-  $('bulkReady').hidden = allReady;
-  $('bulkUnready').hidden = !allReady;
-  $('bulkHide').hidden = filterStatus === '__hidden__';
-  $('bulkUnhide').hidden = filterStatus !== '__hidden__';
+  $('bulkReady').hidden = picks.every(p => readyStateOf(p) === 'all');
+  $('bulkUnready').hidden = !picks.some(p => readyStateOf(p));
+  $('bulkHide').hidden = !picks.some(p => !p.hidden);
+  $('bulkUnhide').hidden = !picks.some(p => p.hidden);
   updateCatalogBtn(rows);
 }
 
 function renderList(){
   applyViewMode();
-  selected.forEach(i => { if(i >= catalog.length) selected.delete(i); });
-  const fixCount = catalog.filter(needsFix).length;
-  const multiCount = catalog.filter(p => !p.hidden && isMulti(p)).length;
-  const hiddenCount = catalog.filter(p => p.hidden).length;
-  if(filterStatus === '__fix__' && !fixCount) filterStatus = '';
-  if(filterStatus === '__multi__' && !multiCount) filterStatus = '';
-  if(filterStatus === '__hidden__' && !hiddenCount) filterStatus = '';
-  const noToneCount = catalog.filter(p => !p.hidden && attrMissing(p, 'tones')).length;
-  const noOccCount = catalog.filter(p => !p.hidden && attrMissing(p, 'occasions')).length;
-  if(filterStatus === '__notone__' && !noToneCount) filterStatus = '';
-  if(filterStatus === '__noocc__' && !noOccCount) filterStatus = '';
-  if(filterCat !== 'ทั้งหมด' && !allCats().includes(filterCat)) filterCat = 'ทั้งหมด';
-  // กลุ่มสินค้าที่กำลังดูอยู่ (สถานะ "ซ่อนอยู่" = เฉพาะที่ซ่อน, อย่างอื่น = เฉพาะที่ยังขาย)
-  const pool = catalog.filter(p => filterStatus === '__hidden__' ? p.hidden : !p.hidden);
-
-  // แท็บ = หมวดหมู่อย่างเดียว · สถานะ (ต้องแก้ไข/มีหลายแบบ/ซ่อนอยู่) ย้ายไปอยู่ในตัวกรอง
-  $('catChips').innerHTML = allCats().map(c =>
-    `<button class="chip${c === filterCat ? ' is-active' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`
+  const cats = allCats(true);
+  if(!cats.includes(filterCat)) filterCat = 'ทั้งหมด';
+  $('catalogSummary').hidden = !catalog.length;
+  $('catalogSummary').querySelectorAll('[data-summary]').forEach(btn => {
+    const key = btn.dataset.summary;
+    btn.setAttribute('aria-pressed',String(key === summaryMode));
+    btn.querySelector('b').textContent = catalog.filter(p => matchesSummary(p,key)).length;
+  });
+  const pool = catalog.filter(p => matchesSummary(p,summaryMode));
+  $('catChips').innerHTML = cats.map(c =>
+    `<button class="chip${c === filterCat ? ' is-active' : ''}" aria-pressed="${c === filterCat}" data-cat="${esc(c)}">${esc(c)}</button>`
   ).join('');
-  const statusOpts = [['', 'ทุกสถานะ']];
-  if(fixCount) statusOpts.push(['__fix__', `⚠ ต้องแก้ไข (${fixCount})`]);
-  if(multiCount) statusOpts.push(['__multi__', `มีหลายแบบ (${multiCount})`]);
-  if(noToneCount) statusOpts.push(['__notone__', `🎨 ยังไม่ใส่โทนสี (${noToneCount})`]);
-  if(noOccCount) statusOpts.push(['__noocc__', `🎁 ยังไม่ใส่โอกาส (${noOccCount})`]);
-  if(hiddenCount) statusOpts.push(['__hidden__', `ซ่อนอยู่ (${hiddenCount})`]);
-  $('statusFilter').innerHTML = statusOpts.map(([v, l]) => `<option value="${esc(v)}"${v === filterStatus ? ' selected' : ''}>${esc(l)}</option>`).join('');
-  $('statusFilter').classList.toggle('is-active', !!filterStatus);
-  $('statusFilter').hidden = statusOpts.length < 2;
-  // คำเตือน "ต้องแก้ไข" ยังเห็นชัดอยู่ข้างจำนวนรายการ (กดเพื่อกรอง/กดอีกครั้งเพื่อล้าง)
-  const fp = $('fixPill');
-  fp.hidden = !fixCount;
-  fp.textContent = filterStatus === '__fix__' ? `⚠ ต้องแก้ไข ${fixCount} · ล้างตัวกรอง` : `⚠ ต้องแก้ไข ${fixCount}`;
-  fp.classList.toggle('is-active', filterStatus === '__fix__');
+  $('statusFilter').innerHTML = detailFilters.map(([v,label,test]) =>
+    `<option value="${v}"${v === filterStatus ? ' selected' : ''}>${label}${v ? ` (${pool.filter(test).length})` : ''}</option>`
+  ).join('');
+  $('statusFilter').classList.toggle('is-active',!!filterStatus);
+  $('sortProducts').value = catalogSort;
+  $('sortProducts').classList.toggle('is-active',catalogSort !== 'default');
 
-  const cats = catChoices();
   $('bulkCat').innerHTML = '<option value="">เปลี่ยนหมวดหมู่เป็น…</option>' +
-    cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    catChoices().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
 
   // ตัวกรองชนิดดอกไม้ — นับจากสินค้าทั้งหมด (ไม่ขึ้นกับแท็บหมวด) ตัวเลือกที่ไม่มีสินค้าเลยจะไม่แสดง
-  const fCount = f => pool.filter(p => flowerMatchesFilter(p, f)).length;
+  const fCount = f => catalog.filter(p => flowerMatchesFilter(p, f)).length;
   const noneCount = fCount('__none__'), offCount = fCount('__off__');
   if(filterFlower === '__none__' && !noneCount) filterFlower = '';
   if(filterFlower === '__off__' && !offCount) filterFlower = '';
@@ -1270,23 +1370,22 @@ function renderList(){
   if($('flowerFilter')) $('flowerFilter').classList.toggle('is-active', !!filterFlower);
 
   const rows = visibleProducts();
-  const filtering = filterCat !== 'ทั้งหมด' || !!filterStatus || !!searchTerm.trim() || !!filterFlower;
-
+  const filtering = filterCat !== 'ทั้งหมด' || summaryMode !== 'all' || !!filterStatus ||
+    !!searchTerm.trim() || !!filterFlower || catalogSort !== 'default';
+  $('clearFilters').hidden = !filtering;
   $('emptyState').hidden = catalog.length > 0;
   $('listCard').hidden = !catalog.length;
-  $('listMeta').textContent = filtering ? `แสดง ${rows.length} จาก ${pool.length} รายการ` : `ทั้งหมด ${pool.length} รายการ`;
-
-  { const ps = $('pageSub'); if(ps) ps.textContent = `ทั้งหมด ${pool.length} รายการ · พร้อมส่ง ${pool.filter(p => p.ready).length} รายการ`; }
-  if(!catalog.length){ $('productList').innerHTML = ''; return; }
+  $('listMeta').textContent = `พบ ${rows.length} รายการ`;
+  const partial = catalog.filter(p => !p.hidden && readyStateOf(p) === 'some').length;
+  $('pageSub').textContent = partial
+    ? `ยอดพร้อมส่งรวมสินค้าที่พร้อมส่งบางแบบ ${partial} รายการ`
+    : 'เลือกสถานะด้านล่างเพื่อกรองสินค้า';
   if(!rows.length){
-    $('productList').innerHTML =
-      (!pool.length && hiddenCount
-        ? '<div class="empty"><p class="empty-title">ตอนนี้ไม่มีสินค้าที่ขายอยู่</p><p>สินค้าทั้งหมดถูกซ่อนไว้ ดูและเลิกซ่อนได้ที่ตัวกรอง “สถานะ: ซ่อนอยู่”</p></div>'
-        : '<div class="empty"><p class="empty-title">ไม่พบสินค้าที่ค้นหา</p><p>ลองเปลี่ยนคำค้นหรือเลือกหมวดอื่น</p></div>');
+    $('productList').innerHTML = catalog.length
+      ? '<div class="empty"><p class="empty-title">ไม่พบสินค้าที่ตรงกับตัวกรอง</p><p>ลองเปลี่ยนคำค้นหรือกด “ล้างตัวกรอง”</p></div>' : '';
     renderBulk(rows);
     return;
   }
-
   if(viewMode === 'grid'){
     $('productList').innerHTML = rows.map(({ p, i }) => cardHtml(p, i, filtering)).join('');
     renderBulk(rows);
@@ -1296,26 +1395,28 @@ function renderList(){
   $('productList').innerHTML = rows.map(({ p, i }) => {
     const pi = priceInfo(p);
     const warns = [];
-    if(p.hidden) warns.push('<span class="tag tag-hidden">ซ่อนอยู่</span>');
+    if(missingPrice(p)) warns.push('<span class="tag tag-warn">ราคาไม่ครบ</span>');
     if(!mainImageOf(p)) warns.push('<span class="tag tag-warn">ยังไม่มีรูป</span>');
     warns.push(...attrWarnTags(p));
     const fs = flowerStateOf(p);
-    const flowerHtml = fs === 'ok' ? `<span class="row-flower">🌸 ${esc(String(p.flowerType).trim())}</span>`
+    const flowerHtml = fs === 'ok' ? `<span class="row-flower">${esc(String(p.flowerType).trim())}</span>`
       : fs === 'off' ? `<span class="tag tag-warn">⚠ ${esc(String(p.flowerType).trim())} (หน้าร้านกรองไม่ได้)</span>`
       : fs === 'none' ? '<span class="tag tag-warn">ยังไม่ระบุชนิดดอกไม้</span>' : '';
     const vinfo = variantInfoOf(p);
-    const isOpen = !!vinfo && expanded.has(expandKey(p, i));
+    const isOpen = !multiSelect && !!vinfo && expanded.has(expandKey(p, i));
+    const rs = readyStateOf(p);
+    const state = p.hidden ? 'hidden' : rs === 'all' ? 'ready' : rs === 'some' ? 'partial' : 'order';
     return `
       <div class="tr${selected.has(i) ? ' is-selected' : ''}${isOpen ? ' is-open' : ''}${p.hidden ? ' is-hidden' : ''}" data-i="${i}">
-        <span class="sel-cell"><input type="checkbox" class="sel" data-i="${i}"${selected.has(i) ? ' checked' : ''}></span>
-        <span class="drag-handle${filtering ? ' is-disabled' : ''}" draggable="${filtering ? 'false' : 'true'}" data-i="${i}" title="ลากเพื่อเรียงลำดับใหม่">⠿</span>
+        <span class="sel-cell"><input type="checkbox" class="sel" aria-label="เลือก ${esc(p.id || p.name)}" data-i="${i}"${selected.has(i) ? ' checked' : ''}></span>
+        <span class="drag-handle${filtering || multiSelect ? ' is-disabled' : ''}" draggable="${filtering || multiSelect ? 'false' : 'true'}" data-i="${i}" title="ลากเพื่อเรียงลำดับใหม่">⠿</span>
         ${thumbHtml(mainImageOf(p), 'row-thumb')}
         <div class="td-name">
-          <p class="row-name">${esc(p.name || '(ยังไม่ตั้งชื่อ)')}${vinfo ? `<button class="multi-badge" data-act="toggle-variants" data-i="${i}" aria-expanded="${isOpen}" aria-controls="vp-${i}" title="กดเพื่อดูแบบทั้งหมด">${vinfo.rows.length} ${vinfo.unit}<span class="caret" aria-hidden="true">▾</span></button>` : ''}</p>
+          <p class="row-name">${esc(p.name || '(ยังไม่ตั้งชื่อ)')}${vinfo && !multiSelect ? `<button class="multi-badge" data-act="toggle-variants" data-i="${i}" aria-expanded="${isOpen}" aria-controls="vp-${i}" title="กดเพื่อดูแบบทั้งหมด">ดู ${vinfo.rows.length} ${vinfo.unit}<span class="caret" aria-hidden="true">▾</span></button>` : ''}</p>
           <p class="row-sub"><span>${esc(p.id || '—')}</span>${sizeTagText(p) ? `<span>${esc(sizeTagText(p))}</span>` : ''}${flowerHtml}${shipTagHtml(p)}${warns.join('')}</p>
           ${vinfo && vinfo.summary ? `<p class="row-variants">${esc(vinfo.summary)}</p>` : ''}
         </div>
-        <span class="td-status"><button class="badge ${p.ready ? 'badge-ok' : ''}" data-act="ready-toggle" data-i="${i}" title="กดเพื่อสลับสถานะ">${p.ready ? 'พร้อมส่ง' : 'ไม่พร้อมส่ง'}</button></span>
+        <span class="td-status"><button class="list-status pc-status-${state}" data-act="ready-toggle" data-i="${i}" ${multiSelect || p.hidden ? 'disabled' : ''} title="เปลี่ยนสถานะพร้อมส่ง">${esc(statusLabel(p))}</button></span>
         <span class="td-price">${pi.text}<small>${pi.note}</small></span>
         <span class="td-cat">${esc(p.cat || '—')}</span>
         <div class="td-menu td-actions">
@@ -1323,7 +1424,8 @@ function renderList(){
         <details class="menu">
           <summary class="icon-btn" title="เมนูอื่นๆ">⋯</summary>
           <div class="menu-pop">
-            <button data-act="edit" data-i="${i}">แก้ไข</button>
+            <button data-act="preview" data-i="${i}">ดูตัวอย่างหน้าร้าน</button>
+            <button data-act="ready-toggle" data-i="${i}">${rs === 'all' ? 'ยกเลิกพร้อมส่ง' : 'ตั้งเป็นพร้อมส่ง'}${vinfo ? 'ทุกแบบ' : ''}</button>
             <button data-act="copy" data-i="${i}">ทำสำเนา</button>
             <button data-act="hide-toggle" data-i="${i}">${p.hidden ? 'เลิกซ่อน (กลับมาขาย)' : 'ซ่อนจากหน้าร้าน'}</button>
             <button data-act="up" data-i="${i}" ${filtering || stepVisible(i, -1) < 0 ? 'disabled' : ''}>เลื่อนขึ้น</button>
@@ -1338,12 +1440,67 @@ function renderList(){
   renderBulk(rows);
 }
 
-async function bulkApply(fn, msg){
-  const n = selected.size;
-  selected.forEach(i => fn(catalog[i]));
-  selected.clear();
-  renderList();
-  await saveCatalog(`${msg} ${n} รายการแล้ว`);
+function openProductPreview(p){
+  const price = priceInfo(p);
+  const choices = variantInfoOf(p);
+  const notices = [];
+  if(p.hidden) notices.push('สินค้านี้ซ่อนอยู่ ลูกค้ายังไม่เห็น');
+  if(pricesHidden) notices.push('ร้านซ่อนราคาและปิดรับออเดอร์');
+  else if(ordersClosed) notices.push('ร้านปิดรับออเดอร์ชั่วคราว');
+  const showPrice = n => pricesHidden ? 'ทักเพจสอบถามราคา' : n ? `${baht(n)} บาท` : 'ยังไม่มีราคา';
+  $('previewContent').innerHTML = `
+    ${notices.length ? `<p class="preview-notice">${notices.join(' · ')}</p>` : ''}
+    ${thumbHtml(mainImageOf(p),'preview-cover')}
+    <h4>${esc(p.name || p.id)}</h4>
+    <strong>${pricesHidden ? 'ทักเพจสอบถามราคา' : price.text === '—' ? 'ยังไม่มีราคา' : esc(price.text)+' บาท'}</strong>
+    <p class="preview-description">${esc(p.desc)}</p>
+    ${choices ? choices.rows.map(r => `<div class="vp-item">
+      ${thumbHtml(r.image || mainImageOf(p),'vp-thumb')}
+      <div class="vp-text"><p class="vp-name">${esc(r.name)}</p>
+        <p class="vp-price">${showPrice(r.price)} · ${r.ready ? 'พร้อมส่ง' : 'สั่งทำ'}</p></div>
+    </div>`).join('') : `<p>${esc(statusLabel(p))}</p>`}`;
+  $('productPreview').showModal();
+  $('productPreview').scrollTop = 0;
+}
+
+// หากบันทึกไม่สำเร็จ คืนรายการก่อนแก้ไขและคงการเลือกไว้ให้ลองใหม่
+async function applyCatalogChange(indices, label, change, remove = false){
+  if(!indices.length){ toast('ไม่มีรายการที่ต้องเปลี่ยน'); return; }
+  const targets = indices.map(i => catalog[i]);
+  const ids = targets.map(p => p.id || p.name).join(', ');
+  const description = ids + '\n' +
+    (remove ? 'ลบถาวร กู้คืนไม่ได้' : 'เมื่อบันทึกแล้ว ข้อมูลหน้าร้านจะเปลี่ยนทันที');
+  const ok = await askConfirm(`${label} ${indices.length} รายการ?`, description, remove ? 'ลบสินค้า' : 'ยืนยัน', remove && indices.length > 1 ? 'ลบ' : '');
+  if(!ok || !indices.every((i,k) => catalog[i] === targets[k])) return;
+  const before = catalog;
+  const which = new Set(indices);
+  catalog = remove ? before.filter((_,i) => !which.has(i)) : before.map((p,i) => {
+    if(!which.has(i)) return p;
+    const copy = clone(p);
+    change(copy);
+    return copy;
+  });
+  const app = $('app');
+  app.inert = true;
+  try{
+    if(await saveCatalog(`${label} ${indices.length} รายการแล้ว`)){
+      selected.clear();
+      multiSelect = false;
+      if(remove) expanded.clear();
+    } else catalog = before;
+  } catch(err){
+    catalog = before;
+    toast('บันทึกไม่สำเร็จ โปรดลองอีกครั้ง',true);
+    console.error(err);
+  } finally {
+    app.inert = false;
+    renderList();
+  }
+}
+
+function bulkApply(fn, msg, test = () => true){
+  const indices = visibleProducts().filter(({p,i}) => selected.has(i) && test(p)).map(r => r.i);
+  return applyCatalogChange(indices, msg, fn);
 }
 
 /* ───────────────── ทำสำเนา / ลบ / เรียงลำดับ ───────────────── */
@@ -1386,22 +1543,19 @@ async function deleteProduct(i){
   }
 }
 
-// หาตำแหน่งสินค้าที่ "ยังขายอยู่" ตัวถัดไปในทิศนั้น (ข้ามตัวที่ซ่อน กันกดเลื่อนแล้วไม่เห็นอะไรเปลี่ยน) -1 = ไม่มี
+// ปุ่มเรียงลำดับเปิดเฉพาะมุมมองทั้งหมด ซึ่งรวมสินค้าที่ซ่อนด้วย
 function stepVisible(i, delta){
-  let j = i + delta;
-  while(j >= 0 && j < catalog.length && catalog[j].hidden) j += delta;
+  const j = i + delta;
   return (j < 0 || j >= catalog.length) ? -1 : j;
 }
 
 // ซ่อน/เลิกซ่อนสินค้า — ข้อมูลยังอยู่ครบ แค่หน้าร้านไม่แสดง
 async function toggleHidden(i){
-  selected.clear();
   const p = catalog[i];
   if(p.hidden && !productFlow.canShow(i)) return;
-  if(p.hidden) delete p.hidden; else p.hidden = true;
-  const nowHidden = !!p.hidden;
-  renderList();
-  await saveCatalog(nowHidden ? 'ซ่อนจากหน้าร้านแล้ว (ดูได้ที่แท็บ “ซ่อนอยู่”)' : 'เลิกซ่อนแล้ว สินค้ากลับมาขายบนหน้าร้าน');
+  return applyCatalogChange([i], p.hidden ? 'แสดงบนหน้าร้าน' : 'ซ่อนจากหน้าร้าน', item => {
+    if(item.hidden) delete item.hidden; else item.hidden = true;
+  });
 }
 
 async function moveProduct(i, delta){
@@ -1462,7 +1616,7 @@ function autoConvertLegacy(p){
       const o = { match:[str(s.name)], price: num(s.price), image: s.image || '' };
       if((s.images || []).length) o.images = s.images.slice();
       if(s.tag) o.tag = s.tag;
-      if(s.ready) o.ready = true;
+      if(readyForChoice(p,null,s)) o.ready = true;
       return o;
     });
     delete p.sizes; delete p.price;
@@ -1475,7 +1629,7 @@ function autoConvertLegacy(p){
   p.variants = colors.map(c => {
     const o = { match:[str(c.name)], price: base, image: c.image || '' };
     if((c.images || []).length) o.images = c.images.slice();
-    if(c.ready) o.ready = true;
+    if(readyForChoice(p,c)) o.ready = true;
     return o;
   });
   delete p.colors; delete p.price;
@@ -3110,7 +3264,7 @@ function cleanProduct(p){
     if(str(c.image)) o.image = str(c.image);
     const ci = (c.images || []).map(str).filter(Boolean);
     if(ci.length) o.images = ci;
-    if(c.ready) o.ready = true;
+    if(c.ready || (c.ready === false && (p.ready || p.sizes?.length))) o.ready = !!c.ready;
     const ca = cleanAddons(c.addons);
     if(ca.length) o.addons = ca;
     return o;
@@ -3123,7 +3277,7 @@ function cleanProduct(p){
       const o = { name: str(s.name), price: num(s.price) };
       { const all = imgsOf(s); if(all.length) o.image = all[0]; if(all.length > 1) o.images = all; }
       if(str(s.tag)) o.tag = str(s.tag);
-      if(s.ready) o.ready = true;
+      if(s.ready || (s.ready === false && p.ready)) o.ready = !!s.ready;
       return o;
     });
     if(sizes.length){
@@ -3149,6 +3303,7 @@ function cleanProduct(p){
       if(v.ready) o.ready = true;
       return o;
     });
+    if(!out.variants.length || !out.variants.every(v => v.ready)) delete out.ready;
     // The storefront reads only variants. Keep inactive combinations separate for reopening.
     if(p.pausedVariants?.length) out.pausedVariants = clone(p.pausedVariants);
   }
@@ -5699,17 +5854,38 @@ $('logoutBtn').addEventListener('click', async () => {
   }
 });
 
-$('searchBox').addEventListener('input', e => { searchTerm = e.target.value; renderList(); });
-if($('flowerFilter')) $('flowerFilter').addEventListener('change', e => { filterFlower = e.target.value; renderList(); });
-$('statusFilter').addEventListener('change', e => { filterStatus = e.target.value; renderList(); });
-$('fixPill').addEventListener('click', () => { filterStatus = filterStatus === '__fix__' ? '' : '__fix__'; renderList(); });
-
+function applyCatalogFilter(){
+  selected.clear();
+  renderList();
+}
+$('searchBox').addEventListener('input', e => { searchTerm = e.target.value; applyCatalogFilter(); });
+$('flowerFilter').addEventListener('change', e => { filterFlower = e.target.value; applyCatalogFilter(); });
+$('statusFilter').addEventListener('change', e => { filterStatus = e.target.value; applyCatalogFilter(); });
+$('sortProducts').addEventListener('change', e => { catalogSort = e.target.value; applyCatalogFilter(); });
+$('clearFilters').addEventListener('click', () => {
+  filterCat = 'ทั้งหมด';
+  filterFlower = filterStatus = searchTerm = $('searchBox').value = '';
+  summaryMode = 'all';
+  catalogSort = 'default';
+  applyCatalogFilter();
+});
+$('catalogSummary').addEventListener('click', e => {
+  const button = e.target.closest('[data-summary]');
+  if(!button) return;
+  summaryMode = button.dataset.summary;
+  applyCatalogFilter();
+});
 $('catChips').addEventListener('click', e => {
   const chip = e.target.closest('[data-cat]');
   if(!chip) return;
   filterCat = chip.dataset.cat;
-  renderList();
+  applyCatalogFilter();
 });
+$('selectMode').addEventListener('click', () => {
+  multiSelect = !multiSelect;
+  applyCatalogFilter();
+});
+$('staffHelp').addEventListener('click', () => $('staffGuide').showModal());
 
 $('addBtn').addEventListener('click', () => openEditor(-1));
 $('hidePricesBtn').addEventListener('click', togglePricesHidden);
@@ -5856,6 +6032,11 @@ $('importFile').addEventListener('change', e => {
 $('backupBtn').addEventListener('click', downloadBackup);
 
 $('productList').addEventListener('click', e => {
+  if(multiSelect){
+    const row = e.target.closest('.tr, .pcard');
+    if(row && !e.target.closest('input.sel')) row.querySelector('input.sel').click();
+    return;
+  }
   const btn = e.target.closest('[data-act]');
   if(!btn){
     // กดที่ตัวแถวตรงไหนก็ได้ = เปิดแก้ไข (ยกเว้นเมนู/ที่จับลาก/สวิตช์)
@@ -5867,7 +6048,7 @@ $('productList').addEventListener('click', e => {
   const i = +btn.dataset.i;
   if(btn.dataset.act === 'toggle-variants'){
     // กาง/พับในตำแหน่งเดิม ไม่ต้องวาดทั้งรายการใหม่ (เลื่อนหน้าจอไม่กระโดด)
-    const row = btn.closest('.tr');
+    const row = btn.closest('.tr, .pcard');
     const p = catalog[i];
     const key = expandKey(p, i);
     const open = !expanded.has(key);
@@ -5879,31 +6060,23 @@ $('productList').addEventListener('click', e => {
     if(open) row.insertAdjacentHTML('beforeend', variantPanelHtml(p, i));
     return;
   }
+  if(btn.dataset.act === 'preview') openProductPreview(catalog[i]);
   if(btn.dataset.act === 'edit') openEditor(i);
   if(btn.dataset.act === 'copy') duplicateProduct(i);
   if(btn.dataset.act === 'hide-toggle') toggleHidden(i);
   if(btn.dataset.act === 'del') deleteProduct(i);
   if(btn.dataset.act === 'ready-toggle'){
-    const p = catalog[i];
-    if(p.ready) delete p.ready; else p.ready = true;
-    renderList();
-    saveCatalog(p.ready ? 'ตั้งเป็นพร้อมส่งแล้ว' : 'ยกเลิกพร้อมส่งแล้ว');
+    const p = catalog[i], enabled = readyStateOf(p) !== 'all';
+    const label = (enabled ? 'ตั้งเป็นพร้อมส่ง' : 'ยกเลิกพร้อมส่ง') + (isMulti(p) ? 'ทุกแบบ' : '');
+    return applyCatalogChange([i], label, item => setProductReady(item,enabled));
   }
   if(btn.dataset.act === 'up') moveProduct(i, -1);
   if(btn.dataset.act === 'down') moveProduct(i, 1);
 });
 
-$('productList').addEventListener('change', async e => {
-  const el = e.target;
-  if(el.dataset.act !== 'ready') return;
-  const p = catalog[+el.dataset.i];
-  if(el.checked) p.ready = true; else delete p.ready;
-  await saveCatalog(el.checked ? 'ตั้งเป็นพร้อมส่งแล้ว' : 'ยกเลิกพร้อมส่งแล้ว');
-});
-
 $('productList').addEventListener('change', e => {
   const el = e.target;
-  if(!el.classList.contains('sel')) return;
+  if(!multiSelect || !el.classList.contains('sel')) return;
   const i = +el.dataset.i;
   if(el.checked) selected.add(i); else selected.delete(i);
   const holder = el.closest('.tr, .pcard');
@@ -5923,26 +6096,24 @@ document.querySelectorAll('.vs-btn').forEach(b => b.addEventListener('click', ()
   renderList();
 }));
 $('bulkClear').addEventListener('click', () => { selected.clear(); renderList(); });
-$('bulkReady').addEventListener('click', () => bulkApply(p => { p.ready = true; }, 'ตั้งพร้อมส่ง'));
-$('bulkUnready').addEventListener('click', () => bulkApply(p => { delete p.ready; }, 'ยกเลิกพร้อมส่ง'));
-$('bulkHide').addEventListener('click', () => bulkApply(p => { p.hidden = true; }, 'ซ่อนจากหน้าร้าน'));
-$('bulkUnhide').addEventListener('click', async () => {
-  if([...selected].every(i => productFlow.canShow(i))) await bulkApply(p => { delete p.hidden; }, 'เลิกซ่อน');
+$('bulkReady').addEventListener('click', () =>
+  bulkApply(p => setProductReady(p,true), 'ตั้งพร้อมส่งทุกแบบ', p => readyStateOf(p) !== 'all'));
+$('bulkUnready').addEventListener('click', () =>
+  bulkApply(p => setProductReady(p,false), 'ยกเลิกพร้อมส่งทุกแบบ', p => !!readyStateOf(p)));
+$('bulkHide').addEventListener('click', () =>
+  bulkApply(p => { p.hidden = true; }, 'ซ่อนจากหน้าร้าน', p => !p.hidden));
+$('bulkUnhide').addEventListener('click', () => {
+  if([...selected].every(i => !catalog[i].hidden || productFlow.canShow(i))){
+    return bulkApply(p => { delete p.hidden; }, 'แสดงบนหน้าร้าน', p => p.hidden);
+  }
 });
 $('bulkCat').addEventListener('change', e => {
   const cat = e.target.value;
-  if(cat) bulkApply(p => { p.cat = cat; }, `ย้ายไปหมวด “${cat}”`);
+  e.target.value = '';
+  if(cat) return bulkApply(p => { p.cat = cat; }, `ย้ายไปหมวด “${cat}”`, p => p.cat !== cat);
 });
-$('bulkDel').addEventListener('click', async () => {
-  const n = selected.size;
-  if(!n) return;
-  const ok = await askConfirm('ลบสินค้าที่เลือก', `ลบสินค้า ${n} รายการออกจากหน้าร้านถาวร กู้คืนไม่ได้`, `ลบ ${n} รายการ`);
-  if(!ok) return;
-  catalog = catalog.filter((_, i) => !selected.has(i));
-  selected.clear();
-  renderList();
-  await saveCatalog(`ลบ ${n} รายการแล้ว`);
-});
+$('bulkDel').addEventListener('click', () =>
+  applyCatalogChange(visibleProducts().filter(r => selected.has(r.i)).map(r => r.i), 'ลบสินค้า', null, true));
 
 // ปิดเมนู ⋯ เมื่อกดที่อื่นหรือเลือกรายการในเมนูแล้ว
 document.addEventListener('click', e => {
